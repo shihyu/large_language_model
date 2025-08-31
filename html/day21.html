@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 21 - 資訊檢索小知識 IR Tips</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-21-ir-tips">LLM Note Day 21 - 資訊檢索小知識 IR Tips</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10333826">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>資訊檢索 (Information Retrieval, IR) 在討論如何快速的搜尋使用者想要找到的結果，在 LLM 出現之前已經是個相對成熟的領域，我們天天在用的 Google Search 就是最經典的一種資訊檢索應用。</p>
+<p>想要建立一個能夠快速龐大文檔的檢索引擎，首先需要建立索引，方法包含關鍵字、向量空間或 BM25 等等。接著根據使用者的查詢，尋找相關資訊並進行排名，這整個搜尋的模式，被稱為檢索模型 (Retrieval Model)。</p>
+<p>將 LLM 與資訊檢索結合，不僅能讓語言模型接觸到外部知識，使其能回答不僅限於訓練資料內的內容，也能進一步與上下文學習 (In-Context Learning) 結合，使模型能夠更精準的進行分類。</p>
+<p>今天就來介紹 Retrieval 相關的基本知識吧！</p>
+<p><img alt="可愛貓貓 Day 21" src="../images/day21_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="keyword">關鍵字 Keyword</h2>
+<p>關鍵字索引是個簡單有效卻經常被忽略的做法，雖然中文的關鍵字會遇到斷詞與邊界的問題，但是在簡單實做上，我們可以透過 Character-Based 的方式來處理。其中最容易被用來實做關鍵字索引的方法就是 N-Gram 索引。</p>
+<p>N-Gram 索引的概念很單純，我們透過一個字一個字抓一個索引、兩個字兩個字抓一個索引的方式來建立索引，例如：</p>
+<div class="codehilite"><pre><span></span><code>文本 A：今天天氣真好
+文本 B：今天出門可好
+</code></pre></div>
+
+<p>他們的索引可能就會建成：</p>
+<div class="codehilite"><pre><span></span><code>今、天、天、氣、真、好、今天、天天、天氣、氣真、真好、今天天、...
+今、天、出、門、可、好、今天、天出、出門、門可、可好、今天出、...
+</code></pre></div>
+
+<p>用這些索引與文本對應起來：</p>
+<div class="codehilite"><pre><span></span><code><span class="err">今</span><span class="o">:</span><span class="w"> </span><span class="n">A</span><span class="o">,</span><span class="w"> </span><span class="n">B</span>
+<span class="err">天</span><span class="o">:</span><span class="w"> </span><span class="n">A</span><span class="o">,</span><span class="w"> </span><span class="n">B</span>
+<span class="err">氣</span><span class="o">:</span><span class="w"> </span><span class="n">A</span>
+<span class="err">門</span><span class="o">:</span><span class="w"> </span><span class="n">B</span>
+<span class="err">今天</span><span class="o">:</span><span class="w"> </span><span class="n">A</span><span class="o">,</span><span class="w"> </span><span class="n">B</span>
+<span class="err">天天</span><span class="o">:</span><span class="w"> </span><span class="n">A</span>
+<span class="err">天出</span><span class="o">:</span><span class="w"> </span><span class="n">B</span>
+</code></pre></div>
+
+<p>依此類推，雖然會切出很多不成詞彙的片段，但是在小文本的情況下影響通常不大。</p>
+<p>我們可以透過以下程式來列舉 N-Gram 結果：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">def</span><span class="w"> </span><span class="n">ngram</span><span class="p">(</span><span class="n">text</span><span class="o">:</span><span class="w"> </span><span class="n">str</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="o">:</span><span class="w"> </span><span class="kt">int</span><span class="p">)</span><span class="o">:</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">:</span>
+<span class="w">        </span><span class="n">yield</span><span class="w"> </span><span class="n">text</span><span class="p">[</span><span class="n">i</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">n</span><span class="p">]</span>
+
+
+<span class="n">def</span><span class="w"> </span><span class="n">all_ngram</span><span class="p">(</span><span class="n">text</span><span class="o">:</span><span class="w"> </span><span class="n">str</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">)</span><span class="o">:</span>
+<span class="w">    </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="p">)</span>
+<span class="w">    </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">min</span><span class="p">(</span><span class="n">len</span><span class="p">(</span><span class="n">text</span><span class="p">),</span><span class="w"> </span><span class="n">b</span><span class="p">)</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">range</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">)</span><span class="o">:</span>
+<span class="w">        </span><span class="k">for</span><span class="w"> </span><span class="n">seg</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">ngram</span><span class="p">(</span><span class="n">text</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="o">:</span>
+<span class="w">            </span><span class="n">yield</span><span class="w"> </span><span class="n">seg</span>
+
+
+<span class="n">segs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="n">seg</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">seg</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">all_ngram</span><span class="p">(</span><span class="s">&quot;今天天氣真好&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)]</span>
+<span class="n">print</span><span class="p">(</span><span class="n">segs</span><span class="p">)</span>
+<span class="cp"># [&#39;今&#39;, &#39;天&#39;, &#39;天&#39;, &#39;氣&#39;, &#39;真&#39;, &#39;好&#39;, &#39;今天&#39;, &#39;天天&#39;, &#39;天氣&#39;, &#39;氣真&#39;, &#39;真好&#39;, &#39;今天天&#39;, &#39;天天氣&#39;, &#39;天氣真&#39;, &#39;氣真好&#39;]</span>
+
+<span class="n">segs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="n">seg</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">seg</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">all_ngram</span><span class="p">(</span><span class="s">&quot;今天天氣真好&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)]</span>
+<span class="n">print</span><span class="p">(</span><span class="n">segs</span><span class="p">)</span>
+<span class="cp"># [&#39;今天&#39;, &#39;天天&#39;, &#39;天氣&#39;, &#39;氣真&#39;, &#39;真好&#39;, &#39;今天天氣&#39;, &#39;天天氣真&#39;, &#39;天氣真好&#39;, &#39;今天天氣真好&#39;]</span>
+</code></pre></div>
+
+<p>一個關鍵字可能會索引出很多片段，可以考慮使用 <a href="https://en.wikipedia.org/wiki/Jaccard_index">Jaccard Similarity</a> 做排序，也就是將彼此 N-Gram 的交集除以聯集：</p>
+<div class="codehilite"><pre><span></span><code>def calc_jaccard(query: str, chunk: str):
+    query_length = len(query)
+    query_ngrams = {s for s in all_ngram(query, 1, query_length)}
+    chunk_ngrams = {s for s in all_ngram(chunk, 1, query_length)}
+
+    inter = query_ngrams &amp; chunk_ngrams
+    union = query_ngrams | chunk_ngrams
+
+    return len(inter) / len(union)
+</code></pre></div>
+
+<p>最後完整的 N-Gram Search 大致如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+    <span class="c1"># 建立 N-Gram 索引</span>
+    <span class="n">index</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">set</span><span class="p">)</span>
+    <span class="n">chunks</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">full_path</span> <span class="ow">in</span> <span class="n">iter_markdown</span><span class="p">(</span><span class="s2">&quot;.&quot;</span><span class="p">):</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">full_path</span><span class="p">,</span> <span class="s2">&quot;rt&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;UTF-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+            <span class="c1"># 以雙換行作為段落邊界</span>
+            <span class="n">segments</span> <span class="o">=</span> <span class="n">fp</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n\n</span><span class="s2">&quot;</span><span class="p">)</span>
+
+        <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">segments</span><span class="p">:</span>
+            <span class="c1"># 將所有 N-Gram 都當成索引</span>
+            <span class="c1"># 並將 Chunk ID 放進索引對應的列表</span>
+            <span class="k">for</span> <span class="n">seg</span> <span class="ow">in</span> <span class="n">all_ngram</span><span class="p">(</span><span class="n">chunk</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">6</span><span class="p">):</span>
+                <span class="n">index</span><span class="p">[</span><span class="n">seg</span><span class="p">]</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">))</span>
+            <span class="n">chunks</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+
+    <span class="c1"># 將索引與區塊存下來</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;index.json&quot;</span><span class="p">,</span> <span class="s2">&quot;wt&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;UTF-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+        <span class="n">_index</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">index</span><span class="p">[</span><span class="n">k</span><span class="p">])</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">index</span><span class="p">}</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">_index</span><span class="p">,</span> <span class="n">fp</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;chunks.json&quot;</span><span class="p">,</span> <span class="s2">&quot;wt&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;UTF-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">chunks</span><span class="p">,</span> <span class="n">fp</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+    <span class="c1"># 開始實際查詢</span>
+    <span class="n">query</span> <span class="o">=</span> <span class="s2">&quot;語言模型&quot;</span>
+    <span class="n">q_len</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">query</span><span class="p">)</span>
+    <span class="n">query_ngrams</span> <span class="o">=</span> <span class="p">{</span><span class="n">s</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">all_ngram</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">query</span><span class="p">))}</span>
+
+    <span class="n">results</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">index</span><span class="p">[</span><span class="n">query</span><span class="p">]:</span>
+        <span class="c1"># 計算 Jaccard Similarity 當作排名依據</span>
+        <span class="n">score</span> <span class="o">=</span> <span class="n">calc_jaccard</span><span class="p">(</span><span class="n">query_ngrams</span><span class="p">,</span> <span class="n">q_len</span><span class="p">,</span> <span class="n">chunks</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+        <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">score</span><span class="p">,</span> <span class="n">chunks</span><span class="p">[</span><span class="n">i</span><span class="p">]))</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="c1"># 輸出前五名的結果</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">score</span><span class="p">,</span> <span class="n">res</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">),</span> <span class="n">results</span><span class="p">):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Rank </span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">, Score: </span><span class="si">{</span><span class="n">score</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">, Chunk: </span><span class="si">{</span><span class="nb">repr</span><span class="p">(</span><span class="n">res</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">iter_markdown</span><span class="p">(</span><span class="n">target_dir</span><span class="p">):</span>
+    <span class="c1"># 拜訪所有 Markdown 文件</span>
+    <span class="k">for</span> <span class="n">dir_path</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">file_list</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">target_dir</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">file_name</span> <span class="ow">in</span> <span class="n">file_list</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">file_name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.md&quot;</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">yield</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">dir_path</span><span class="p">,</span> <span class="n">file_name</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">ngram</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="c1"># 取得指定大小的 N-Gram</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">-</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="k">yield</span> <span class="n">text</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="n">n</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">all_ngram</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">step</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+    <span class="c1"># 取得範圍內所有大小的 N-Gram</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
+    <span class="n">b</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">),</span> <span class="n">b</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">step</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">seg</span> <span class="ow">in</span> <span class="n">ngram</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+            <span class="k">yield</span> <span class="n">seg</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">calc_jaccard</span><span class="p">(</span><span class="n">query_ngrams</span><span class="p">,</span> <span class="n">q_len</span><span class="p">,</span> <span class="n">chunk</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+    <span class="c1"># 計算 Jaccard Similarity</span>
+    <span class="n">chunk_ngrams</span> <span class="o">=</span> <span class="p">{</span><span class="n">seg</span> <span class="k">for</span> <span class="n">seg</span> <span class="ow">in</span> <span class="n">all_ngram</span><span class="p">(</span><span class="n">chunk</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">q_len</span><span class="p">)}</span>
+
+    <span class="n">inter</span> <span class="o">=</span> <span class="n">query_ngrams</span> <span class="o">&amp;</span> <span class="n">chunk_ngrams</span>
+    <span class="n">union</span> <span class="o">=</span> <span class="n">query_ngrams</span> <span class="o">|</span> <span class="n">chunk_ngrams</span>
+
+    <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">inter</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">union</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">main</span><span class="p">()</span>
+</code></pre></div>
+
+<p>在應付少量文本時，使用 N-Gram 建立索引通常不會有太大的問題。但是當文本量逐漸上升時，索引本身所佔用的記憶體就會是個大問題了。加上這種索引只能做文字比對，並沒有辦法進行語意比較，因此並不是最理想的做法。</p>
+<h2 id="bm25-best-matching-ranking">BM25 Best Matching Ranking</h2>
+<p><a href="https://en.wikipedia.org/wiki/Okapi_BM25">BM25</a> (Best Matching) 是一種基於 <a href="https://zh.wikipedia.org/wiki/Tf-idf">TF-IDF</a> 的統計排名方法，雖然是個古老的演算法，但是相當有效。我們可以透過 <a href="https://github.com/dorianbrown/rank_bm25">Rank-BM25</a> 套件輕鬆使用這個演算法，參考程式碼：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">rank_bm25</span><span class="w"> </span><span class="kn">import</span> <span class="n">BM25Okapi</span>
+
+<span class="n">corpus</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">&quot;這是第一篇文檔&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;這是第二篇文檔&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;文檔的內容很重要&quot;</span><span class="p">,</span>
+<span class="p">]</span>
+
+<span class="c1"># 簡單使用 Character-Based 斷詞</span>
+<span class="n">corpus_chars</span> <span class="o">=</span> <span class="p">[[</span><span class="n">ch</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">doc</span><span class="p">]</span> <span class="k">for</span> <span class="n">doc</span> <span class="ow">in</span> <span class="n">corpus</span><span class="p">]</span>
+<span class="n">bm25</span> <span class="o">=</span> <span class="n">BM25Okapi</span><span class="p">(</span><span class="n">corpus_chars</span><span class="p">)</span>
+
+<span class="n">query</span> <span class="o">=</span> <span class="s2">&quot;重要&quot;</span>
+<span class="n">query_chars</span> <span class="o">=</span> <span class="p">[</span><span class="n">ch</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">query</span><span class="p">]</span>
+
+<span class="c1"># 計算 BM25 分數</span>
+<span class="n">scores</span> <span class="o">=</span> <span class="n">bm25</span><span class="o">.</span><span class="n">get_scores</span><span class="p">(</span><span class="n">query_chars</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Scores: </span><span class="si">{</span><span class="n">scores</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+<span class="c1"># 輸出查詢結果</span>
+<span class="n">best</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">argmax</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Query: </span><span class="si">{</span><span class="n">query</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Result: </span><span class="si">{</span><span class="n">corpus</span><span class="p">[</span><span class="n">best</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>BM25 是一個純粹的排名演算法，因此可以與其他 Retrieval 方法做結合，例如先用 N-Gram 或 Embedding 進行模糊搜尋，再用 BM25 做排序之類的。</p>
+<h2 id="text-embedding">文本向量 Text Embedding</h2>
+<p>先前已經介紹過 Embedding 是一種<strong>文字向量化</strong> 的結果，其中最常見的有 Word Embedding 與 Sentence Embedding，通常 Sentence Embedding 也是透過 Word Embedding 算來的，即便是 Transformer LM，也是將 Sentence 切成若干 Tokens 之後取其 Word Embedding 後，再透過數個 Transformer Layers 計算出來的 Sentence Embedding。</p>
+<p>一般來說，在 IR 裡面使用的都是 Sentence Embedding，可以將不同長度的句子都 Encode 成固定維度的向量，這樣就可以簡單的透過一個矩陣運算來解決問題。</p>
+<p>取得 Sentence Embedding 的方式有很多種，但是有支援中文或多語的選擇還真的挺少。其中一個選擇是 Google 的 <a href="https://tfhub.dev/google/collections/universal-sentence-encoder/1">Universal Sentence Encoder</a> 系列，其中 <a href="https://tfhub.dev/google/universal-sentence-encoder-multilingual-large/3">USE-Multilingual Large</a> 是筆者較推薦的版本，使用方法如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># pip install tensorflow tensorflow_hub tensorflow_text</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tensorflow</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">tf</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tensorflow_hub</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hub</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tensorflow_text</span>
+
+<span class="c1"># 不讓 Tensorflow 使用 GPU</span>
+<span class="n">tf</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">set_visible_devices</span><span class="p">([],</span> <span class="s2">&quot;GPU&quot;</span><span class="p">)</span>
+
+<span class="c1"># 下載 &amp; 讀取模型</span>
+<span class="n">hub_url</span> <span class="o">=</span> <span class="s2">&quot;https://tfhub.dev/google/universal-sentence-encoder-multilingual-large/3&quot;</span>
+<span class="c1"># 也可以把模型下載下來後，直接指定 Local Path 讀取</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">hub</span><span class="o">.</span><span class="kp">load</span><span class="p">(</span><span class="n">hub_url</span><span class="p">)</span>
+
+<span class="c1"># 取得 Embedding</span>
+<span class="n">text</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;cat&quot;</span><span class="p">,</span> <span class="s2">&quot;貓&quot;</span><span class="p">,</span> <span class="s2">&quot;고양이&quot;</span><span class="p">,</span> <span class="s2">&quot;dog&quot;</span><span class="p">,</span> <span class="s2">&quot;狗&quot;</span><span class="p">,</span> <span class="s2">&quot;개&quot;</span><span class="p">]</span>
+<span class="n">embeddings</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+
+<span class="c1"># 計算內積作為相似度</span>
+<span class="n">similarity</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="kp">inner</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">embeddings</span><span class="p">)</span>
+<span class="n">np</span><span class="o">.</span><span class="kp">set_printoptions</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">similarity</span><span class="p">)</span>
+</code></pre></div>
+
+<p>可以看到 "cat", "貓", "고양이" 之間的內積較大，代表他們在語意上較為相近。</p>
+<p>比較容易遇到的問題是，如果在 Tensorflow 與 PyTorch 混用的專案裡面，先讀取 Tensorflow 可能會造成 GPU 衝突的問題，解決方法之一是先匯入 PyTorch 相關的套件，或者透過 <code>tf.config.set_visible_devices([], "GPU")</code> 來停用 USE 使用 GPU 進行運算，在沒有 GPU 的情況下 USE 也是可以算的很快。</p>
+<p>另外，雖然 <code>tensorflow_text</code> 看似沒有用到，但是如果不 <code>import</code> 他就會報錯，所以記得要 <code>import tensorflow_text</code> 才能用。</p>
+<p>還有一個選擇是使用 <a href="https://www.sbert.net/">Sentence Transformers</a> 模型，在 Hugging Face Hub 上可以找到很多<a href="https://huggingface.co/sentence-transformers">相關的模型</a>，其用法如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># pip install sentence_transformers</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sentence_transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">SentenceTransformer</span>
+
+<span class="c1"># 下載 &amp; 讀取模型</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">SentenceTransformer</span><span class="p">(</span><span class="s2">&quot;intfloat/multilingual-e5-base&quot;</span><span class="p">)</span>
+
+<span class="c1"># 取得 Embedding</span>
+<span class="n">text</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;cat&quot;</span><span class="p">,</span> <span class="s2">&quot;貓&quot;</span><span class="p">,</span> <span class="s2">&quot;고양이&quot;</span><span class="p">,</span> <span class="s2">&quot;dog&quot;</span><span class="p">,</span> <span class="s2">&quot;狗&quot;</span><span class="p">,</span> <span class="s2">&quot;개&quot;</span><span class="p">]</span>
+<span class="n">embeddings</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">normalize_embeddings</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="c1"># 計算內積作為相似度</span>
+<span class="n">similarity</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="kp">inner</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">embeddings</span><span class="p">)</span>
+<span class="n">np</span><span class="o">.</span><span class="kp">set_printoptions</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">similarity</span><span class="p">)</span>
+</code></pre></div>
+
+<p>這些 Encoder 的用法基本上大同小異，建議根據自身應用評估哪個模型的效果較合適。</p>
+<h2 id="metrics">指標 Metrics</h2>
+<p>衡量向量相似度的方法除了內積以外，還有像是 Cosine Similarity 以及 Euclidean Distance 等等。</p>
+<p>歐基里得距離 (<a href="https://en.wikipedia.org/wiki/Euclidean_distance">Euclidean Distance</a>) 其實就是俗稱的「相減平方開根號」，也就是求兩點座標之間的直線距離，對應到高維向量來說，就是對每一個維度都計算相減平方開根號，然後再加總起來。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics.pairwise</span><span class="w"> </span><span class="kn">import</span> <span class="n">euclidean_distances</span>
+
+<span class="n">dist</span> <span class="o">=</span> <span class="n">euclidean_distances</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">embeddings</span><span class="p">)</span>
+</code></pre></div>
+
+<p>餘弦相似度 (<a href="https://en.wikipedia.org/wiki/Cosine_similarity">Cosine Similarity</a>) 是在計算兩個向量之間的夾角，並對這個角度取餘弦。當兩個向量很接近的時候，他們的夾角就會很小，那他們的 Cosine 值就會越大。</p>
+<blockquote>
+<p>cos(0°) = 1, cos(90°) = 0, cos(180°) = -1</p>
+</blockquote>
+<p>在 Scikit-Learn 裡面也有 Cosine Distance 的函數，基本上就是 <code>1 - Cosine Similarity</code>，兩者的程式碼如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics.pairwise</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">cosine_distances</span><span class="p">,</span>
+    <span class="n">cosine_similarity</span>
+<span class="p">)</span>
+
+<span class="n">dist</span> <span class="o">=</span> <span class="n">cosine_distances</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">embeddings</span><span class="p">)</span>
+<span class="n">sim</span> <span class="o">=</span> <span class="n">cosine_similarity</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">embeddings</span><span class="p">)</span>
+</code></pre></div>
+
+<p>最後別忘了，相似度 (Similarity) 是越大代表語意越相近，而距離 (Distance) 則是越小代表越相近。</p>
+<h2 id="faiss">Faiss</h2>
+<p><a href="https://github.com/facebookresearch/faiss">Facebook AI Similarity Search (Faiss)</a> 是 Facebook 開發的一套向量搜尋套件，可以在非常高維度的向量裡面進行非常快速的搜索，是個相當有效率的工具。首先透過 <code>pip</code> 安裝套件：</p>
+<div class="codehilite"><pre><span></span><code>pip install faiss-cpu
+</code></pre></div>
+
+<p>若要使用 GPU 版則需要透過 Conda 安裝：</p>
+<div class="codehilite"><pre><span></span><code>conda install -c conda-forge faiss-gpu
+</code></pre></div>
+
+<p>Faiss 的用法相當簡潔：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">faiss</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="c1"># 定義向量集合</span>
+<span class="n">value</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+    <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+    <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
+    <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
+    <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
+<span class="p">]</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="kp">array</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+<span class="c1"># 建立向量索引</span>
+<span class="n">index</span> <span class="o">=</span> <span class="n">faiss</span><span class="o">.</span><span class="n">IndexFlatL2</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">index</span><span class="o">.</span><span class="kp">add</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+<span class="c1"># 開始查詢</span>
+<span class="n">query</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="kp">array</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>
+<span class="n">dist</span><span class="p">,</span> <span class="kp">indices</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+
+<span class="c1"># 輸出距離與最近的向量</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">dist</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="kp">indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">value</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+</code></pre></div>
+
+<p>可以透過 <code>faiss.write_index</code> 以及 <code>faiss.read_index</code> 來寫入與讀取索引向量：</p>
+<div class="codehilite"><pre><span></span><code><span class="nx">faiss</span><span class="p">.</span><span class="nx">write_index</span><span class="p">(</span><span class="nx">index</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;index.faiss&quot;</span><span class="p">)</span>
+<span class="nx">index</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nx">faiss</span><span class="p">.</span><span class="nx">read_index</span><span class="p">(</span><span class="s">&quot;index.faiss&quot;</span><span class="p">)</span>
+<span class="nx">print</span><span class="p">(</span><span class="k">type</span><span class="p">(</span><span class="nx">index</span><span class="p">))</span><span class="w"> </span><span class="err">#</span><span class="w"> </span><span class="p">&lt;</span><span class="kd">class</span><span class="w"> </span><span class="err">&#39;</span><span class="nx">faiss</span><span class="p">.</span><span class="nx">swigfaiss_avx2</span><span class="p">.</span><span class="nx">IndexFlat</span><span class="err">&#39;</span><span class="p">&gt;</span>
+</code></pre></div>
+
+<p>Faiss 除了進行一般的基本向量搜尋以外，還有很多其他優化的方法，專門處理超級大量且高維的向量，可以參考<a href="https://github.com/facebookresearch/faiss/wiki">官方文件</a>。在一般的小型應用裡面，通常以上用法就已經足夠了。</p>
+<h2 id="_2">結論</h2>
+<p>今天介紹了一些資訊檢索領域相關的小知識，其實這些技術的發展已經相當成熟，只是一直沒有一個很好的輸出窗口。如今有了 LLM 這個強大的 NLG 系統後，與 IR 的搭配使其更為錦上添花，也是現在許多 LLM 相關應用的關鍵技術。</p>
+<p>接下來會介紹 LLM 在任務導向對話上的應用，明天見！</p>
+<h2 id="_3">參考</h2>
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/Jaccard_index">Wikipedia: Jaccard Similarity</a></li>
+<li><a href="https://github.com/dorianbrown/rank_bm25">GitHub: Rank-BM25</a></li>
+<li><a href="https://zh.wikipedia.org/wiki/Tf-idf">Wikipedia: TF-IDF</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Okapi_BM25">Wikipedia: BM25</a></li>
+<li><a href="https://www.sbert.net/">Sentence Transformers</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Euclidean_distance">Wikipedia: Euclidean Distance</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Cosine_similarity">Wikipedia: Cosine Similarity</a></li>
+<li><a href="https://github.com/facebookresearch/faiss">GitHub: Faiss</a></li>
+<li><a href="https://github.com/facebookresearch/faiss/wiki">GitHub: Faiss Wiki</a></li>
+</ul>
+    </article>
+</body>
+</html>

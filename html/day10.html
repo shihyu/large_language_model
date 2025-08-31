@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 10 - 建立開發環境</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-10-">LLM Note Day 10 - 建立開發環境</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10326872">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>建立深度學習的開發環境說是一場惡夢也不為過，無論是開發應用還是訓練模型，都有各自的大坑要踩。就算一開始環境都弄的好好的，也有可能用一陣子之後自己突然爆炸。今天來分享筆者自己如何建立開發環境以及一些踩過的坑，希望大家的環境都能夠平平安安、一帆風順的度過一生。</p>
+<p><img alt="可愛貓貓 Day 10" src="../images/day10_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="_2">作業系統</h2>
+<p>談到開發環境使用的作業系統，小企鵝 Linux 肯定是首選，其次則是 Windows 的 WSL 子系統，本質上也是一種 Linux 作業系統。筆者推薦使用 Ubuntu 作為上手用的 Linux 環境，在社群支援方面也較廣泛，遇到問題比較容易在網路上搜尋到解決方法。</p>
+<p>如果有兩台機器，可以考慮一台裝 Ubuntu Server 只有純文字介面，另外一台用 Windows 遠端過去開發。如果只有一台機器，則可以考慮裝雙系統。筆者在公司是用一台遠端一台訓練的模式，在家裡則是使用雙系統。</p>
+<p>個人偏好使用 KDE Plasma 桌面環境，因此是選用 Kubuntu 22.04 作為作業系統。但桌面環境的影響通常不大，選擇自己順眼喜歡的就好。</p>
+<h2 id="nvidia">NVIDIA 驅動程式</h2>
+<p>NVIDIA 驅動程式是運行整個 ML 相關開發應用最基礎也最重要的第一步，如果你是使用有桌面環境的 Ubuntu，通常能在系統設定找到 "Driver" 相關的頁面，打開來大概會像這樣：</p>
+<p><img alt="Driver" src="../images/day10_img02.png" /></p>
+<p>可以看到有非常多選擇，其中 535, 525, 470 代表的是 Driver 的版本，如果你有勇氣的話可以選擇最新版來裝，如果追求穩定的話，通常選擇次新的版本會比較好。其次是如果你要保留桌面環境，那就不要裝有 "Server" 字樣的版本，通常那是給純文字環境使用的。</p>
+<p>如果你是純文字環境下進行 NVIDIA Driver 的安裝，可以透過指令 <code>apt search nvidia-driver</code> 或者 <code>apt-cache search nvidia-driver</code> 來查看有哪些版本的 Driver 可以安裝，然後透過 <code>apt</code> 直接安裝即可，以安裝 535 版為例：</p>
+<div class="codehilite"><pre><span></span><code>sudo apt install nvidia-driver-535
+</code></pre></div>
+
+<p>安裝完之後重新開機，然後開始祈禱電腦能順利重開 🙏</p>
+<p>如果你的電腦能夠順利重開，可以輸入指令 <code>nvidia-smi</code> 來確認是否安裝成功：</p>
+<p><img alt="nvidia-smi" src="../images/day10_img03.png" /></p>
+<p>安裝成功後，可以考慮將驅動程式的版本鎖定起來，避免他自動更新：</p>
+<div class="codehilite"><pre><span></span><code>sudo apt-mark hold nvidia-driver-535
+sudo apt-mark hold libnvidia-compute-535
+</code></pre></div>
+
+<p>NVIDIA 驅動程式就是踏入 ML 開發會遇到的第一個天坑，很有可能把 OS 裝好之後，放一個 NVIDIA Driver 上去，就再也打不開了，這都是很常遇到的事情。這邊建議把模型權重與訓練資料等等的，都放在另外一個硬碟。如果系統炸開，比較可以毫不猶豫的選擇重灌，會比起你解環境衝突來的好一些。</p>
+<p>不過這一切都是建立在你能<strong>直接管理機器</strong> 以及<strong>機器隨時都在你旁邊</strong> 的狀況，在一些權限管理相對嚴格，或者訓練機房距離你萬里之遙的情況下就很麻煩了。如果你還能使用文字介面操作機器，建議先<strong>完整刪除 NVIDIA Driver</strong> 然後再重新安裝。筆者之前環境炸開時，紀錄了一份<a href="https://hackmd.io/@PenutChen/NvDriverFighting">如何完全刪除 NVIDIA 驅動程式</a>的筆記，給有需要的朋友參考看看。</p>
+<h2 id="conda">Conda</h2>
+<p>在 Python 虛擬開發環境上，筆者推薦使用 <a href="https://docs.conda.io/en/latest/">Conda</a> 家族的 <a href="https://docs.conda.io/projects/miniconda/en/latest/">Miniconda</a> 來做管理。雖然 Miniconda 的老大哥 <a href="https://www.anaconda.com/">Anaconda</a> 過去有些不好的評價，但其實經過了許多年的改進、社群的支持以及 Miniconda 的誕生，現在的 Conda 已經是個相當方便好用的工具了。不僅能用來管理 Python 套件，也能管理 Python 本身的版本以及 CUDA 的版本之類的。這個章節介紹 Conda 的安裝與基本用法。</p>
+<h3 id="miniconda">安裝 Miniconda</h3>
+<p>前往 <a href="https://docs.conda.io/projects/miniconda/en/latest/">Miniconda</a> 的頁面下載安裝檔並執行，中間會詢問你要安裝在哪個位置，預設是裝在 <code>~/miniconda3</code> 裡面，但筆者偏好裝在 <code>~/.miniconda3</code> 裡面，一般檢視資料夾時會被隱藏起來。</p>
+<p>如果打算在 Dockerfile 裡面裝 Miniconda 的話，可以加上 <code>-b</code> 參數使用。其他還有滿多可用的參數，可以在執行安裝程式時加上 <code>-h</code> 來查看。</p>
+<p>最後安裝程式會詢問你要不要對 Shell 做初始化，如果選擇做初始化的話，那每次打開 Shell 的時候，都會去讀取 Conda 的初始化環境，有些時候會造成嚴重的延遲。如果遇到這樣的問題，可以選擇不要初始化。如果已經初始化過了，可以到 <code>~/.bashrc</code> 裡面將 <code>&gt;&gt;&gt; conda initialize &gt;&gt;&gt;</code> 的區塊註解掉即可。</p>
+<p>但如果不做 Shell Init 的話，會不能直接使用 Conda 指令做操作，這時就要透過 <code>source ~/miniconda3/bin/activate env_name</code> 的指令來啟用虛擬環境了。</p>
+<h3 id="conda_1">Conda 基本操作</h3>
+<p>使用 <code>conda create</code> 可以創建虛擬環境並指定 Python 版本：</p>
+<div class="codehilite"><pre><span></span><code># 使用 Python 3.9 的環境
+conda create -n Hello39 python=3.9
+
+# 使用 Python 3.10 的環境
+conda create -n Hello310 python=3.10
+</code></pre></div>
+
+<p>建立完環境之後透過 <code>conda activate</code> 啟用環境：</p>
+<div class="codehilite"><pre><span></span><code>conda activate Hello
+</code></pre></div>
+
+<p>在 Conda 虛擬環境裡面，可以透過 <code>pip install</code> 安裝套件，也可以透過 <code>conda install</code> 安裝套件。但並不是每個套件都支援從 Conda 安裝，建議參考該套件的安裝方法。一般情況下，筆者會優先選擇使用 <code>pip</code> 安裝，但是像 <a href="https://pytorch.org/get-started/locally/">PyTorch</a> 這種套件就有支援使用 <code>conda</code> 安裝的方法：</p>
+<div class="codehilite"><pre><span></span><code>conda install pytorch pytorch-cuda=12.1 -c pytorch -c nvidia
+</code></pre></div>
+
+<p>如果創建虛擬環境時，忘記附上 <code>python=X.YY</code> 的參數，也可以用 <code>conda install</code> 裝回來：</p>
+<div class="codehilite"><pre><span></span><code>conda install python=3.10
+</code></pre></div>
+
+<p>離開虛擬環境：</p>
+<div class="codehilite"><pre><span></span><code>conda deactivate
+</code></pre></div>
+
+<p>如果你這環境不要了，打算整個刪掉，可以使用 <code>conda env remove</code> 指令：</p>
+<div class="codehilite"><pre><span></span><code>conda env remove -n Hello
+</code></pre></div>
+
+<p>如果要清除 Conda 的快取，例如安裝套件的壓縮檔，可以使用 <code>conda clean</code> 指令：</p>
+<div class="codehilite"><pre><span></span><code>conda clean -a  # 移除所有相關快取
+</code></pre></div>
+
+<h3 id="conda_2">Conda 進階操作</h3>
+<p>Conda 也能對環境進行備份與複製，例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 將環境資訊輸出為 YAML 檔</span>
+<span class="n">conda</span><span class="w"> </span><span class="n">env</span><span class="w"> </span><span class="k">export</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">environment</span><span class="o">.</span><span class="n">yaml</span>
+<span class="c1"># 從 YAML 檔複製環境</span>
+<span class="n">conda</span><span class="w"> </span><span class="n">env</span><span class="w"> </span><span class="n">create</span><span class="w"> </span><span class="o">-</span><span class="n">f</span><span class="w"> </span><span class="n">environment</span><span class="o">.</span><span class="n">yaml</span>
+
+<span class="c1"># 將環境資訊輸出為 TXT 檔</span>
+<span class="n">conda</span><span class="w"> </span><span class="n">list</span><span class="w"> </span><span class="o">--</span><span class="n">explicit</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">requirements</span><span class="o">.</span><span class="n">txt</span>
+<span class="c1"># 從 TXT 檔複製環境</span>
+<span class="n">conda</span><span class="w"> </span><span class="n">create</span><span class="w"> </span><span class="o">--</span><span class="n">name</span><span class="w"> </span><span class="n">HelloCopy</span><span class="w"> </span><span class="o">--</span><span class="n">file</span><span class="w"> </span><span class="n">requirements</span><span class="o">.</span><span class="n">txt</span>
+
+<span class="c1"># 直接複製環境</span>
+<span class="n">conda</span><span class="w"> </span><span class="n">create</span><span class="w"> </span><span class="o">--</span><span class="n">name</span><span class="w"> </span><span class="n">HelloCopy</span><span class="w"> </span><span class="o">--</span><span class="n">clone</span><span class="w"> </span><span class="n">Hello</span>
+</code></pre></div>
+
+<p>另外也能透過 Revision 功能操作環境的版本，但是 Conda 的 Revision 只會紀錄 <code>conda install</code> 相關的變化：</p>
+<div class="codehilite"><pre><span></span><code>conda list --revisions  # 查看有哪些版本紀錄
+conda install --revision 7  # Rollback 回第 7 版
+</code></pre></div>
+
+<p>其實在 Python 套件管理上，還有個相當受歡迎的 <a href="https://python-poetry.org/">Poetry</a> 套件。但是 Poetry 並不涉及 CUDA 這種系統工具的管理，因此也能用 Conda 管理系統工具，並在 Conda 的虛擬環境裡面使用 Poetry 之類的。</p>
+<h2 id="_3">常用套件安裝</h2>
+<p>接下來介紹一些經常會用到的套件或工具的安裝方法。</p>
+<h3 id="cmake">CMake 安裝</h3>
+<p>在安裝套件的過程，經常會需要用到 <a href="https://cmake.org/">CMake</a> 這個編譯工具。但很多套件都會要求你 CMake 裝到 3.2X 版以上，如果你是 Ubuntu 20.04 之類的，透過 <code>apt</code> 安裝的 CMake 只能到 3.16 而已。這時你可以透過 <code>pip install cmake</code> 來把 CMake 裝到更高的版本，目前可以裝到 <code>3.29.0.1</code> 版。</p>
+<blockquote>
+<p>用 <code>pip</code> 安裝 <code>cmake</code> 根本邪教 😱 但是真的太方便了！</p>
+</blockquote>
+<h3 id="cuda">CUDA</h3>
+<p>CUDA 是深度學習相當重要的技術，分成 <a href="https://stackoverflow.com/a/53504578">Runtime 與 Toolkit</a> 兩種，一般來說我們會使用到的都是 Toolkit 的部份，因此我們需要關注 NVIDIA Driver 與 CUDA Toolkit 的<a href="https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html#id6">版本對應</a>。</p>
+<p>例如你的 NVIDIA Driver 是 515 版，那就只能跑 CUDA 需求為 11.7 及以下的程式，如果有個專案需求為 11.8 以上，那就會不能跑，必須將 NVIDIA Driver 升級到 520 版才行。因此 Driver 的版本與 CUDA 的版本習習相關，兩者基本上都向下相容，所以：</p>
+<blockquote>
+<p>NVIDIA Driver 支援的 CUDA 版本 &gt;= CUDA Toolkit 版本 &gt;= 開發應用的 CUDA 需求版本。</p>
+</blockquote>
+<p>一般來說你可以裝 535 的驅動（支援到 CUDA 12 版）然後裝 CUDA Toolkit 11.8 跑一個 CUDA 需求為 11.7 的程式。但一般來說會建議讓 CUDA Toolkit 與程式的 CUDA 需求一樣，因為 Conda 可以管理 CUDA 的版本，所以就會看到類似這種情況：</p>
+<div class="codehilite"><pre><span></span><code>$<span class="w"> </span>conda<span class="w"> </span>env<span class="w"> </span>list
+
+<span class="c1"># conda environments:</span>
+<span class="c1">#</span>
+base
+py311cu118
+py311cu121
+py312cu121
+...
+</code></pre></div>
+
+<p>如果一開始不知道怎麼決定要安裝哪個 CUDA 版本的話，推薦可以參考 <a href="https://pytorch.org/get-started/locally/">PyTorch 官網</a>目前支援到哪個版本，例如目前 PyTorch 支援 11.8 與 12.1 兩版，那筆者就會建議裝 CUDA 12.1 來用。這只是個參考，一切還是以應用需求為主。</p>
+<p>我們可以在 Anaconda 的<a href="https://anaconda.org/nvidia/cuda-toolkit">頁面</a>上查看目前可以安裝哪些版本的 CUDA 可以安裝，例如我們要安裝 CUDA 12.1 可以使用以下指令：</p>
+<div class="codehilite"><pre><span></span><code>conda install -y nvidia/label/cuda-12.1.1::cuda
+</code></pre></div>
+
+<p>這行指令代表安裝標籤為 <code>nvidia/label/cuda-12.1.1</code> 的 <code>cuda</code> 套件。除了 <code>cuda</code> 以外，還有個名稱為 <code>cuda-toolkit</code> 的套件，兩者其實都會幫你安裝 CUDA 函式庫。過去筆者其實一直分不清楚兩者的差異，於是將兩邊的安裝內容仔細的比較了一下，發現選擇安裝 <code>cuda</code> 套件的話，會比 <code>cuda-toolkit</code> 多出 <code>cuda</code>, <code>cuda-demo-suite</code>, <code>cuda-runtime</code> 等三個項目，但實際上只有 <code>cuda-demo-suite</code> 套件會多安裝一些新檔案。所以不管安裝 <code>cuda</code> 或 <code>cuda-toolkit</code> 都是可以的，但推薦按照 <a href="https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#conda-installation">NVIDIA 官方文件</a>的建議安裝 <code>cuda</code> 套件即可。</p>
+<p>有時其他套件會需要自行編譯一些 CUDA 函式庫，例如常用的分散式訓練框架 <a href="https://github.com/microsoft/DeepSpeed">DeepSpeed</a>，它可能會去搜尋環境底下的 <code>lib64</code> 而不是 <code>lib</code> 資料夾，但 Conda 通常是把相關函式庫安裝在 <code>lib</code> 裡面，因此可以直接 Link 過去：</p>
+<div class="codehilite"><pre><span></span><code>ln -s ~/.miniconda3/envs/env_name/lib ~/.miniconda3/envs/env_name/lib64
+</code></pre></div>
+
+<p>另外像是 <a href="https://anaconda.org/nvidia/cuda-nvcc">NVCC</a> 與 <a href="https://anaconda.org/conda-forge/cudnn">cuDNN</a> 這類的工具和函式庫也能透過 Conda 安裝，前者通常會跟著 CUDA 一起安裝。這邊建議先裝 cuDNN 再裝 CUDA，原因在下個章節細談：</p>
+<div class="codehilite"><pre><span></span><code>conda install -y anaconda::cudnn
+conda install -y nvidia/label/cuda-12.1.1::cuda
+conda install -y pytorch pytorch-cuda=12.1 -c pytorch -c nvidia
+</code></pre></div>
+
+<p>安裝好之後，我們可以透過 <code>nvcc -V</code> 來確認安裝是否正確：</p>
+<div class="codehilite"><pre><span></span><code>$<span class="w"> </span>nvcc<span class="w"> </span>-V
+
+nvcc:<span class="w"> </span>NVIDIA<span class="w"> </span><span class="o">(</span>R<span class="o">)</span><span class="w"> </span>Cuda<span class="w"> </span>compiler<span class="w"> </span>driver
+Copyright<span class="w"> </span><span class="o">(</span>c<span class="o">)</span><span class="w"> </span><span class="m">2005</span>-2023<span class="w"> </span>NVIDIA<span class="w"> </span>Corporation
+Built<span class="w"> </span>on<span class="w"> </span>Mon_Apr__3_17:16:06_PDT_2023
+Cuda<span class="w"> </span>compilation<span class="w"> </span>tools,<span class="w"> </span>release<span class="w"> </span><span class="m">12</span>.1,<span class="w"> </span>V12.1.105
+Build<span class="w"> </span>cuda_12.1.r12.1/compiler.32688072_0
+</code></pre></div>
+
+<h3 id="omg-conda-cudnn">OMG Conda &amp; cuDNN</h3>
+<p>在安裝完 cuDNN 之後，重新調用 PyTorch 可能會遇到以下問題：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">Traceback</span> <span class="p">(</span><span class="n">most</span> <span class="n">recent</span> <span class="n">call</span> <span class="n">last</span><span class="p">):</span>
+  <span class="n">File</span> <span class="s2">&quot;/home/user/lab/script.py&quot;</span><span class="p">,</span> <span class="n">line</span> <span class="mi">1</span><span class="p">,</span> <span class="ow">in</span> <span class="o">&lt;</span><span class="n">module</span><span class="o">&gt;</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+  <span class="n">File</span> <span class="s2">&quot;/home/user/.miniconda3/envs/Py310/lib/python3.10/site-packages/torch/__init__.py&quot;</span><span class="p">,</span> <span class="n">line</span> <span class="mi">229</span><span class="p">,</span> <span class="ow">in</span> <span class="o">&lt;</span><span class="n">module</span><span class="o">&gt;</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">torch._C</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>  <span class="c1"># noqa: F403</span>
+<span class="ne">ImportError</span><span class="p">:</span> <span class="o">/</span><span class="n">home</span><span class="o">/</span><span class="n">user</span><span class="o">/.</span><span class="n">miniconda3</span><span class="o">/</span><span class="n">envs</span><span class="o">/</span><span class="n">Py310</span><span class="o">/</span><span class="n">lib</span><span class="o">/</span><span class="n">python3</span><span class="mf">.10</span><span class="o">/</span><span class="n">site</span><span class="o">-</span><span class="n">packages</span><span class="o">/</span><span class="n">torch</span><span class="o">/</span><span class="n">lib</span><span class="o">/</span><span class="n">libtorch_cuda</span><span class="o">.</span><span class="n">so</span><span class="p">:</span> <span class="n">undefined</span> <span class="n">symbol</span><span class="p">:</span> <span class="n">cudaGraphInstantiateWithFlags</span><span class="p">,</span> <span class="n">version</span> <span class="n">libcudart</span><span class="o">.</span><span class="n">so</span><span class="mf">.11.0</span>
+</code></pre></div>
+
+<p>這是因為從 Conda 安裝 cuDNN 時，系統很「熱心」的幫我們多裝了一個 CUDA 的函式庫，這時我們前往 Conda 環境底下的 <code>lib</code> 資料夾查看：</p>
+<div class="codehilite"><pre><span></span><code>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>~/.miniconda3/envs/Py310/lib
+$<span class="w"> </span>ll<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>cuda
+
+-rw-rw-r--<span class="w"> </span><span class="m">1</span>.2K<span class="w"> </span>cudatoolkit_config.yaml
+-rw-rw-r--<span class="w"> </span>832K<span class="w"> </span>libcudadevrt.a
+lrwxrwxrwx<span class="w">   </span><span class="m">21</span><span class="w"> </span>libcudart.so<span class="w"> </span>-&gt;<span class="w"> </span>libcudart.so.11.3.109
+lrwxrwxrwx<span class="w">   </span><span class="m">21</span><span class="w"> </span>libcudart.so.11.0<span class="w"> </span>-&gt;<span class="w"> </span>libcudart.so.11.3.109
+-rwxrwxr-x<span class="w"> </span>623K<span class="w"> </span>libcudart.so.11.3.109
+-rwxrwxr-x<span class="w"> </span>680K<span class="w"> </span>libcudart.so.11.8.89
+-rw-rw-r--<span class="w"> </span><span class="m">1</span>.2M<span class="w"> </span>libcudart_static.a
+</code></pre></div>
+
+<p>原本應該是 CUDA 11.8 的環境，被 Link 成 11.3 了，但因為當初 PyTorch 是安裝 CUDA 11.8 的版本，所以才會報錯。其中一種解決方法，是在當初安裝環境時，先安裝 cuDNN 再安裝 CUDA 來避免連結被蓋掉：</p>
+<div class="codehilite"><pre><span></span><code>conda install -y anaconda::cudnn
+conda install -y nvidia/label/cuda-12.1.1::cuda
+conda install -y pytorch pytorch-cuda=12.1 -c pytorch -c nvidia
+</code></pre></div>
+
+<p>但我們也可以手動解決這個問題，把不正確的連結刪掉，重新連結正確的函式庫即可：</p>
+<div class="codehilite"><pre><span></span><code>rm libcudart.so.11.0 libcudart.so
+ln -s libcudart.so.11.8.89 libcudart.so.11.0
+ln -s libcudart.so.11.8.89 libcudart.so
+</code></pre></div>
+
+<h2 id="nvcc">NVCC</h2>
+<p><a href="https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/">NVCC</a> 其實是個編譯用的工具，我們可以使用 C 語言撰寫一些 CUDA 小工具來用，例如我們想要查看 GPU 的 CUDA 相容性：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// DemoCUDA.cpp</span>
+<span class="c1">// Include Path: ~/.miniconda3/envs/env_name/include/**</span>
+
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;cuda_runtime.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">nDevices</span><span class="p">;</span>
+<span class="w">    </span><span class="n">cudaGetDeviceCount</span><span class="p">(</span><span class="o">&amp;</span><span class="n">nDevices</span><span class="p">);</span>
+
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">nDevices</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">cudaDeviceProp</span><span class="w"> </span><span class="n">p</span><span class="p">;</span>
+<span class="w">        </span><span class="n">cudaGetDeviceProperties</span><span class="p">(</span><span class="o">&amp;</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">);</span>
+
+<span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;Device %d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">);</span>
+<span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  Device Name: %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">.</span><span class="n">name</span><span class="p">);</span>
+<span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;  CUDA Capability: %d.%d</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">.</span><span class="n">major</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">.</span><span class="n">minor</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>透過以下指令編譯並執行：</p>
+<div class="codehilite"><pre><span></span><code>nvcc DemoCUDA.cpp -o DemoCUDA &amp;&amp; ./DemoCUDA
+</code></pre></div>
+
+<p>執行結果如下：</p>
+<div class="codehilite"><pre><span></span><code>Device 0
+  Device Name: NVIDIA GeForce RTX 3090
+  CUDA Capability: 8.6
+</code></pre></div>
+
+<p>這個 <a href="https://developer.nvidia.com/cuda-gpus">CUDA Capability</a> 在使用某些比較先進的高速運算時會有影響，例如比較早期的顯卡可能就不支援快速的 8-Bit 矩陣運算，在一些使用量化 (Quantization) 技術的應用裡面，速度優勢就會相對小一點。</p>
+<blockquote>
+<p>雖然我們寫不出偉大的 CUDA 演算法，但我們還是可以寫一些小工具佯裝自己會點 CUDA 程式 ((x</p>
+</blockquote>
+<p>雖然 <code>nvidia-smi</code> 已經有提供了，但我們可以透過 <a href="https://developer.nvidia.com/nvidia-management-library-nvml">NVML</a> 來撰寫取得顯卡溫度的程式。首先安裝 NVML 函式庫：</p>
+<div class="codehilite"><pre><span></span><code>conda install -c conda-forge nvidia-ml
+</code></pre></div>
+
+<p>撰寫取得溫度的程式碼：</p>
+<div class="codehilite"><pre><span></span><code><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;nvml.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdio.h&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">nvmlInit</span><span class="p">();</span>
+<span class="w">    </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">device_count</span><span class="p">;</span>
+<span class="w">    </span><span class="n">nvmlDeviceGetCount</span><span class="p">(</span><span class="o">&amp;</span><span class="n">device_count</span><span class="p">);</span>
+
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">device_count</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">temp</span><span class="p">;</span>
+<span class="w">        </span><span class="n">nvmlDevice_t</span><span class="w"> </span><span class="n">device</span><span class="p">;</span>
+<span class="w">        </span><span class="n">nvmlDeviceGetHandleByIndex</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">device</span><span class="p">);</span>
+<span class="w">        </span><span class="n">nvmlDeviceGetTemperature</span><span class="p">(</span><span class="n">device</span><span class="p">,</span><span class="w"> </span><span class="n">NVML_TEMPERATURE_GPU</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">temp</span><span class="p">);</span>
+<span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">&quot;Device %d - GPU Temperature: %u C</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">temp</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">nvmlShutdown</span><span class="p">();</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>這裡可以直接用 <code>gcc</code> 編譯，在編譯之前，要先確認 <code>nvml.h</code> 與 <code>nvidia-ml.so</code> 的所在路徑：</p>
+<div class="codehilite"><pre><span></span><code>find ~/.miniconda3/envs/env_name | grep nvml.h
+find ~/.miniconda3/envs/env_name | grep nvidia-ml.so
+</code></pre></div>
+
+<p>以筆者的環境而言，這兩個檔案分別位在：</p>
+<div class="codehilite"><pre><span></span><code>~/.miniconda3/envs/env_name/include/nvml.h
+~/.miniconda3/envs/env_name/lib/stubs/libnvidia-ml.so
+</code></pre></div>
+
+<p>編譯時，前者要放在參數 <code>-I</code> 後面，後者的<strong>資料夾</strong> （不需要 .so）要放在 <code>-L</code> 後面，完整的編譯指令如下：</p>
+<div class="codehilite"><pre><span></span><code>gcc \
+    -L ~/.miniconda3/envs/env_name/lib/stubs \
+    -I ~/.miniconda3/envs/env_name/include \
+    DemoNVML.cpp -o DemoNVML -l nvidia-ml
+</code></pre></div>
+
+<p>執行 <code>DemoNVML</code> 結果如下：</p>
+<div class="codehilite"><pre><span></span><code>Device 0 - GPU Temperature: 55 C
+</code></pre></div>
+
+<p>GPU 小工具 DIY 輕鬆寫意～</p>
+<h2 id="colab">Colab</h2>
+<p>如果你已經厭倦了與 Python 環境奮鬥，每次一個新的實驗都要搭一個環境做測試，有的實驗可能也存活不了一兩天，不妨試試看 <a href="https://colab.research.google.com/">Google Colab</a> 筆記本。</p>
+<p>Colab 的介面與 <a href="https://jupyter.org/">Jupyter Notebook</a> 很相似，但運算是跑在 Google 的機器上面。Google 非常大方的免費借我們一張 <a href="https://www.nvidia.com/zh-tw/data-center/tesla-t4/">Tesla T4</a> GPU 使用，雖然只有 16 GB 的 GPU 記憶體，但是做一些小型實驗已經相當夠用。在這個環境裡面，完全不用煩惱 NVIDIA Driver 與 CUDA 的問題。重點是，那個環境的網路速度有夠快的啦！</p>
+<p><img alt="Colab" src="../images/day10_img04.png" /></p>
+<p>離峰時段網速經常破百 MB/s，平均也有個五六十 MB/s 以上，對於經常在下載大模型的 ML 開發者而言，是個相當方便的網路環境。唯一的缺點是不能在裡面操作 Docker，個人猜測 Colab 本身應該也是容器服務的緣故。</p>
+<p>如果要在 Colab 裡面安裝其他套件，只要在程式碼區塊裡面輸入 <code>!pip install ...</code> 即可，這點與 Jupyter 相同：</p>
+<div class="codehilite"><pre><span></span><code><span class="sx">!pip install transformers</span>
+</code></pre></div>
+
+<p>可以在上方選單的「執行階段 &gt; 變更執行階段類型」選擇使用 T4 GPU，另外也有 TPU 之類的可以選，但是 TPU 的用法跟一般 GPU 不太一樣，筆者也不太清楚如何調用就是了。</p>
+<p>另外在設定裡面還有貓貓狗狗模式跟爆炸特效可以選擇，替沉悶的開發過程增添一點活潑的氣氛：</p>
+<p><img alt="Colab" src="../images/day10_img05.png" /></p>
+<p>不過 Colab 也並非完全無限制的讓你使用，只要筆記本閒置一段時間就會被中斷連線，而連續運作時間通常也不能超過半天，比較適合那種一兩個小時就能結束的小型實驗，或者要寫 Demo Code 給別人看的時候能方便分享。如果想要更長時間的使用，或者調用更高級的顯卡，可以考慮購買 <a href="https://colab.research.google.com/signup">Colab Pro</a> 會員資格。</p>
+<h2 id="docker">Docker</h2>
+<p>若是熟悉 Docker 的開發者，可以選擇使用 PyTorch 官方的 Image 進行開發。使用官方 Docker Image 的好處在於 CUDA 相關的工具都已經配置好了，不太需要擔心環境配置炸開的問題。也能夠進一步透過 Dockerfile 來控制開發環境所依賴的套件，無論是需要透過 <code>pip</code> 或 <code>apt</code> 安裝的套件，使環境建置更容易被重現。</p>
+<p>若是 Tensorflow 則可以考慮 <code>tensorflow/tensorflow:2.15.0-gpu</code> 或者 <code>tensorflow/tensorflow:2.15.0-gpu-jupyter</code> 這兩個映像檔，後者附帶了 Jupyter 開發環境可以使用，相對好上手一些。</p>
+<h2 id="gpu">GPU</h2>
+<p>最後再來分享一些 GPU 型號的資訊。在 NVIDIA 底下的 GPU，每一代的架構都會有個代號，例如 GTX 10 開頭的顯卡是 Pascal 架構、RTX 20 開頭的則是 Turing 架構、RTX 30 為 Ampere、最新的 RTX 40 則為 Ada Lovelace 架構。這些代號都在向數學與資訊史上的名人致敬。</p>
+<p>作為深度學習領域的開發者，選購顯卡時除了運算速度不同，更重要的是顯卡的記憶體，如果模型放不下，算的再快都是白搭。然而消費級的顯卡，例如 RTX 3090, RTX 4090，其 GPU 記憶體最高都只做到 24 GB 而已。如果想要再往上，就會用到工作站等級的顯卡。現今最有名的就是 <a href="https://www.nvidia.com/zh-tw/data-center/a100/">A100</a>。</p>
+<p><a href="https://www.nvidia.com/zh-tw/data-center/a100/">A100</a> 為 <a href="https://www.nvidia.com/zh-tw/data-center/v100/">V100</a> 的繼任者，採用 Ampere 架構，有 40 GB/80 GB 兩種規格的 GPU 記憶體。有趣的是他能切割記憶體，一張 A100 看起來會像有 7 張 GPU 一樣：</p>
+<p><img alt="A100" src="../images/day10_img06.png" /></p>
+<p>（感謝強者我朋友鐵貓提供的截圖）</p>
+<p>上圖是一台四張 A100 的機器，其中 4 號顯卡被切成 7 份的樣子。</p>
+<p>其他還有 <a href="https://www.nvidia.com/zh-tw/design-visualization/rtx-a6000/">RTX A6000</a>, <a href="https://www.nvidia.com/zh-tw/design-visualization/rtx-6000/">RTX 6000 Ada</a> 這種 48 GB 級的，和 A100 的繼任者 <a href="https://www.nvidia.com/zh-tw/data-center/h100/">H100</a> 等這些訓練用的顯卡。還有 <a href="https://www.nvidia.com/zh-tw/data-center/l40s/">L40S</a> 這種推論優化的顯卡。但無論哪一種，都不是一般人買得起的 💸💸💸</p>
+<blockquote>
+<p>雖然現在這些顯卡非常缺貨，有錢也買不起，只能說老黃賺爛了 💰</p>
+</blockquote>
+<h2 id="_4">結論</h2>
+<p>今天分享了架設與管理環境的方法，中間還很熱血的寫起了 CUDA 小程式，並介紹了 Colab 與一些 NVIDIA 顯卡的資訊。其實每個人都有自己的一套管理方法，只要自己能夠輕鬆駕馭，而且方便配合團隊即可。完成環境搭建之後，明天就要來介紹 Hugging Face Transformers 套件啦 🤗</p>
+<h2 id="_5">參考</h2>
+<ul>
+<li><a href="https://www.ithome.com.tw/review/158433">Ada GPU 介紹</a></li>
+<li><a href="https://chat.openai.com/share/a996d8c8-8315-4784-9c3d-758685e32f2e">ChatGPT: CUDA &amp; NVML</a></li>
+</ul>
+    </article>
+</body>
+</html>

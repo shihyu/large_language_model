@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 5 - 貓貓塔羅</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-5-">LLM Note Day 5 - 貓貓塔羅</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10323720">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>經常有人說 ChatGPT 是在「一本正經的胡言亂語」，在 GPT-4 推出之後，尤其能感受到 GPT-3.5 相對容易產生錯誤。但是喜歡胡言亂語未必是個缺點！相信大家在日常生活中，也經常遇到喜歡胡言亂語的人，但他們也都活的好好的。</p>
+<p>筆者過去也擔任過一陣子專門「胡言亂語」的塔羅占卜場外人，因此我們就來用這個喜歡「胡言亂語」的模型打造一個喜歡「胡言亂語」的 AI 塔羅占卜師吧！</p>
+<blockquote>
+<p>註：並非所有塔羅占卜都是胡言亂語，只是因為筆者學藝不精，多被友人評為胡言亂語。占星學博大精深，筆者相當敬重深入研究這門學問的占卜師。</p>
+</blockquote>
+<p><img alt="可愛貓貓 Day 5" src="../images/day05_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="gradio">Gradio</h2>
+<p>首先先來介紹Gradio這款在機器學習領域相當受歡迎的套件，只需要簡單幾行程式碼就快速搭建一個美美的網頁應用給別人看，完全不需要煩惱前端技術、同步非同步的問題，非常適合快速展示概念驗證。</p>
+<p><a href="https://www.gradio.app/">Gradio</a> 於 2019 年創立，由 Stanford 的 PhD <a href="https://huggingface.co/abidlabs">Abubakar Abid</a> 與幾位室友一起合作的專案，在 2021 年 12 月<a href="https://huggingface.co/blog/gradio-joins-hf">加入 Hugging Face 家族</a>。目的在於快速搭建一個模型的應用，讓使用者易於展示與操作，更棒的是還支援護眼的深色主題！</p>
+<p>對於筆者這種長期活在 Python 深井，一輩子沒看過前端三神獸 HTML, CSS, JavaScript 的開發者而言，是個相當友善的框架。Gradio 支援的面向相當廣泛，本文主要介紹顯示塔羅牌用的圖片元件，以及對話用的聊天室元件。</p>
+<h3 id="grblocks">gr.Blocks 基本用法</h3>
+<p>Gradio 官方提供相當簡潔的 <a href="https://www.gradio.app/docs/interface">Interface</a> 類別，可以用三行程式碼搞定一個基本介面。但如果要細緻一點的排版，通常會用到 Block Demo 的形式，以下是一個簡單的範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">gradio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gr</span>
+
+<span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Blocks</span><span class="p">()</span> <span class="k">as</span> <span class="n">demo</span><span class="p">:</span>
+    <span class="n">inn</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;輸入&quot;</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;輸出&quot;</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">(</span><span class="n">inn</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">inn</span><span class="o">.</span><span class="n">swapcase</span><span class="p">()</span>
+
+    <span class="n">inn</span><span class="o">.</span><span class="n">change</span><span class="p">(</span><span class="n">foo</span><span class="p">,</span> <span class="n">inn</span><span class="p">,</span> <span class="n">out</span><span class="p">)</span>
+
+<span class="n">demo</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>執行此程式碼後，會在 <code>http://127.0.0.1:7860</code> 建立一個服務，連上去就是我們搭建出來的介面，使用起來大致如下：</p>
+<p><img alt="Demo01" src="../images/day05_img02.png" /></p>
+<p>這段程式會將上方輸入的英文字母做大小寫反轉，然後將結果放在輸出框裡面。這簡單幾行程式碼，有輸入、有輸出、有介面，終於不用再給教授或主管看小黑窗看到眼花啦！Gradio 也提供一個簡單的參數，讓你可以快速的把 Demo 短暫公開出去：</p>
+<div class="codehilite"><pre><span></span><code>demo.launch(share=True)
+</code></pre></div>
+
+<p>啟動之後等一段時間，就會看到以下訊息：</p>
+<div class="codehilite"><pre><span></span><code>Running on local URL:  http://127.0.0.1:7860
+Running on public URL: https://xxxxxxxxxxxxxxxxxx.gradio.live
+</code></pre></div>
+
+<p>這樣就可以讓親朋好友透過 Public URL 連上你的 Demo 試玩了！但偶爾還是會有穿不出去的網路情況，這時可以考慮使用 <a href="https://ngrok.com/">Ngrok</a> 之類的工具幫你 Tunnel 出去。</p>
+<h3 id="grimage">gr.Image 圖片元件</h3>
+<p>Image 元件的用法相當單純，只要給他圖片的 URL 或檔案路徑，他就能幫你把圖片顯示出來，例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">gradio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gr</span>
+
+<span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Blocks</span><span class="p">()</span> <span class="k">as</span> <span class="n">demo</span><span class="p">:</span>
+    <span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;https://i.postimg.cc/NMb4ZQ8b/Happy-Fries.webp&quot;</span>
+    <span class="n">img</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Image</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">256</span><span class="p">)</span>
+
+<span class="n">demo</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>以上程式碼會展示一張可愛的貓貓圖，並將高度與寬度限制為 256。</p>
+<h3 id="grchat">gr.Chat 聊天室元件</h3>
+<h4 id="_2">基本用法</h4>
+<p>Chat 元件使用字串的二維陣列來表示歷史聊天紀錄，陣列裡面的每個元素代表每回合的對話。每回合又包含兩個字串，第一個字串會是從右邊冒出來的對話泡泡，第二個則是左邊。如果其值為 <code>None</code> 則不會顯示任何對話泡泡，以下是個基本的範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">gradio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gr</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">send_msg</span><span class="p">(</span><span class="n">msg</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">chat</span><span class="p">:</span> <span class="nb">list</span><span class="p">):</span>
+    <span class="n">r1</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># &quot;喵&quot; 的數量</span>
+    <span class="n">r2</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>  <span class="c1"># &quot;！&quot; 的數量</span>
+    <span class="n">resp</span> <span class="o">=</span> <span class="s2">&quot;喵&quot;</span> <span class="o">*</span> <span class="n">r1</span> <span class="o">+</span> <span class="s2">&quot;！&quot;</span> <span class="o">*</span> <span class="n">r2</span>
+    <span class="n">chat</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">msg</span><span class="p">,</span> <span class="n">resp</span><span class="p">])</span>
+    <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="n">chat</span>
+
+<span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Blocks</span><span class="p">()</span> <span class="k">as</span> <span class="n">demo</span><span class="p">:</span>
+    <span class="n">chat</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Chatbot</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;喵星人&quot;</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">290</span><span class="p">)</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;學貓叫&quot;</span><span class="p">)</span>
+    <span class="n">msg</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">send_msg</span><span class="p">,</span> <span class="p">[</span><span class="n">msg</span><span class="p">,</span> <span class="n">chat</span><span class="p">],</span> <span class="p">[</span><span class="n">msg</span><span class="p">,</span> <span class="n">chat</span><span class="p">])</span>
+
+<span class="n">demo</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>使用者送出訊息後（按 Enter 鍵）會回覆隨機數量的「喵」，看起來會像這樣：</p>
+<p><img alt="Demo" src="../images/day05_img03.png" /></p>
+<h4 id="_3">串流訊息</h4>
+<p>Gradio 透過 Python Generator 的方式來對元件進行訊息串流，以下是個簡單範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">gradio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gr</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_resp</span><span class="p">():</span>
+    <span class="n">r1</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># &quot;喵&quot; 的數量</span>
+    <span class="n">r2</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>  <span class="c1"># &quot;！&quot; 的數量</span>
+    <span class="n">resp</span> <span class="o">=</span> <span class="s2">&quot;喵&quot;</span> <span class="o">*</span> <span class="n">r1</span> <span class="o">+</span> <span class="s2">&quot;！&quot;</span> <span class="o">*</span> <span class="n">r2</span>
+
+    <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">resp</span><span class="p">:</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.3</span><span class="p">)</span>  <span class="c1"># 模擬文字傳遞間的延遲</span>
+        <span class="k">yield</span> <span class="n">ch</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">send_msg</span><span class="p">(</span><span class="n">msg</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">chat</span><span class="p">:</span> <span class="nb">list</span><span class="p">):</span>
+    <span class="n">resp</span> <span class="o">=</span> <span class="n">get_resp</span><span class="p">()</span>
+    <span class="n">chat</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">msg</span><span class="p">,</span> <span class="kc">None</span><span class="p">])</span>
+    <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="n">chat</span><span class="p">,</span> <span class="n">resp</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">show_resp</span><span class="p">(</span><span class="n">chat</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">resp</span><span class="p">):</span>
+    <span class="n">chat</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+    <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">resp</span><span class="p">:</span>
+        <span class="n">chat</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="n">ch</span>
+        <span class="k">yield</span> <span class="n">chat</span>
+
+<span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Blocks</span><span class="p">()</span> <span class="k">as</span> <span class="n">demo</span><span class="p">:</span>
+    <span class="n">resp</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">State</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">chat</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Chatbot</span><span class="p">([[</span><span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;喵！&quot;</span><span class="p">]],</span> <span class="n">label</span><span class="o">=</span><span class="s2">&quot;喵星人&quot;</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">290</span><span class="p">)</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;學貓叫&quot;</span><span class="p">)</span>
+
+    <span class="n">msg</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span>
+        <span class="n">send_msg</span><span class="p">,</span> <span class="p">[</span><span class="n">msg</span><span class="p">,</span> <span class="n">chat</span><span class="p">],</span> <span class="p">[</span><span class="n">msg</span><span class="p">,</span> <span class="n">chat</span><span class="p">,</span> <span class="n">resp</span><span class="p">]</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">then</span><span class="p">(</span><span class="n">show_resp</span><span class="p">,</span> <span class="p">[</span><span class="n">chat</span><span class="p">,</span> <span class="n">resp</span><span class="p">],</span> <span class="n">chat</span><span class="p">)</span>
+
+<span class="n">demo</span><span class="o">.</span><span class="n">queue</span><span class="p">()</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>我們將隨機產生喵喵喵的函式拉出來，並使用 <code>time.sleep</code> 模擬訊息串流間的延遲。當訊息被送出 (submit) 的時候，會從 <code>get_resp</code> 取得一個 Generator 並放在一個 <code>gr.State</code> 裡面。</p>
+<p>放在 <code>gr.State</code> 裡面的物件，會根據不同的對話 Session 而被複製，用來控管每個使用者各自獨立的資料。放在 <code>gr.State</code> 裡面的物件的使用方式與原本的物件相同。例如其中存放的是字串，你就可以當成一般的字串來操作。這邊我們放的是 Response 的 Generator 物件。</p>
+<p>這個 Generator 會經過 <code>.then</code> 進到 <code>show_resp</code> 裡面，在這裡面慢慢把訊息展開並輸出。這邊要注意，每次 <code>yield</code> 都要給完整的內容，而不是只有新增的文字而已。執行結果如下圖：</p>
+<p><img alt="Demo" src="../images/day05_img04.gif" /></p>
+<h4 id="_4">停止串流</h4>
+<p>有啟動串流，就有停止串流。這裡我們需要借助 Python 內建套件的 <code>threading.Event</code> 類別。這個 Event 可以發出訊號，讓串流的 Function 可以捕捉此訊號，並進行停止的動作，請參考以下範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">threading</span><span class="w"> </span><span class="kn">import</span> <span class="n">Event</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">gradio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gr</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_resp</span><span class="p">():</span>
+    <span class="n">r1</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">)</span>  <span class="c1"># &quot;喵&quot; 的數量</span>
+    <span class="n">r2</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>  <span class="c1"># &quot;！&quot; 的數量</span>
+    <span class="n">resp</span> <span class="o">=</span> <span class="s2">&quot;喵&quot;</span> <span class="o">*</span> <span class="n">r1</span> <span class="o">+</span> <span class="s2">&quot;！&quot;</span> <span class="o">*</span> <span class="n">r2</span>
+
+    <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">resp</span><span class="p">:</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.3</span><span class="p">)</span>  <span class="c1"># 模擬文字傳遞間的延遲</span>
+        <span class="k">yield</span> <span class="n">ch</span>
+
+
+<span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Blocks</span><span class="p">()</span> <span class="k">as</span> <span class="n">demo</span><span class="p">:</span>
+    <span class="n">event</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">State</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">resp</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">State</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">chat</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Chatbot</span><span class="p">([[</span><span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;喵！&quot;</span><span class="p">]],</span> <span class="n">label</span><span class="o">=</span><span class="s2">&quot;喵星人&quot;</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">230</span><span class="p">)</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;學貓叫&quot;</span><span class="p">)</span>
+    <span class="n">stop</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Button</span><span class="p">(</span><span class="s2">&quot;冷靜！&quot;</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">send_msg</span><span class="p">(</span><span class="n">msg</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">chat</span><span class="p">:</span> <span class="nb">list</span><span class="p">):</span>
+        <span class="n">resp</span> <span class="o">=</span> <span class="n">get_resp</span><span class="p">()</span>
+        <span class="n">chat</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">msg</span><span class="p">,</span> <span class="kc">None</span><span class="p">])</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="n">chat</span><span class="p">,</span> <span class="n">resp</span><span class="p">,</span> <span class="n">Event</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">show_resp</span><span class="p">(</span><span class="n">chat</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">resp</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Event</span><span class="p">):</span>
+        <span class="n">chat</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">resp</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
+                <span class="n">event</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+                <span class="n">chat</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="s2">&quot; ...&quot;</span>
+                <span class="n">chat</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="s2">&quot;冷靜！&quot;</span><span class="p">,</span> <span class="s2">&quot;好吧&quot;</span><span class="p">])</span>
+                <span class="k">yield</span> <span class="n">chat</span>
+                <span class="k">break</span>
+
+            <span class="n">chat</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="n">ch</span>
+            <span class="k">yield</span> <span class="n">chat</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">stop_show</span><span class="p">(</span><span class="n">event</span><span class="p">:</span> <span class="n">Event</span><span class="p">):</span>
+        <span class="n">event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
+
+    <span class="n">msg</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">send_msg</span><span class="p">,</span> <span class="p">[</span><span class="n">msg</span><span class="p">,</span> <span class="n">chat</span><span class="p">],</span> <span class="p">[</span><span class="n">msg</span><span class="p">,</span> <span class="n">chat</span><span class="p">,</span> <span class="n">resp</span><span class="p">,</span> <span class="n">event</span><span class="p">])</span><span class="o">.</span><span class="n">then</span><span class="p">(</span>
+        <span class="n">show_resp</span><span class="p">,</span> <span class="p">[</span><span class="n">chat</span><span class="p">,</span> <span class="n">resp</span><span class="p">,</span> <span class="n">event</span><span class="p">],</span> <span class="n">chat</span>
+    <span class="p">)</span>
+    <span class="n">stop</span><span class="o">.</span><span class="n">click</span><span class="p">(</span><span class="n">stop_show</span><span class="p">,</span> <span class="n">event</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+<span class="n">demo</span><span class="o">.</span><span class="n">queue</span><span class="p">()</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>我們同樣透過 <code>gr.State</code> 來存放 Event 物件，避免這邊按下停止，全世界的訊息都被擋下來。但是要特別注意，這個 Event 的底層實做因為涉及 C 函式庫的關係，所以無法直接被 <code>gr.State</code> 複製。因此初始化時我們不直接放一個 <code>Event()</code> 在裡面，而是先用 <code>None</code> 去做初始化，在 <code>send_msg</code> 時再把 <code>Event()</code> 設定進去。</p>
+<p>在 <code>show_resp</code> 的迴圈裡面會不斷檢查 <code>event.is_set()</code>，如果使用者按下 Stop 而觸發了 <code>event.set()</code>，那 <code>show_resp</code> 就會跳出迴圈，從而達到停止訊息的效果。</p>
+<p><img alt="Demo" src="../images/day05_img05.gif" /></p>
+<h2 id="_5">貓貓塔羅</h2>
+<p>首先附上貓主子精神抖擻的照片鎮樓：</p>
+<p><img alt="Fries" src="../images/day05_img06.jpg" /></p>
+<blockquote>
+<p>因為貓貓很可愛，所以就讓他們來占卜吧！</p>
+</blockquote>
+<p>接下來，我們使用 ChatGPT API 與 Gradio 搭建一個貓貓塔羅的應用。</p>
+<h3 id="_6">素材蒐集</h3>
+<p>首先我們需要塔羅牌的牌面圖片，這部份可以參考此 <a href="https://github.com/Searge/tarot">GitHub 專案</a>，裡面提供了完整的 78 張偉特塔羅牌圖片，授權也是免費使用的。但是抽塔羅牌時，會有正反向的問題，因此也需要準備另外 78 張旋轉 180 度的圖片：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">PIL</span><span class="w"> </span><span class="kn">import</span> <span class="n">Image</span>
+
+<span class="n">img</span> <span class="o">=</span> <span class="n">Image</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">&quot;image.png&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">rotate</span><span class="p">(</span><span class="mi">180</span><span class="p">)</span>
+<span class="n">img</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;image_rotated.png&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>除了圖片以外，我們還需要<a href="https://gist.github.com/penut85420/e0d7dc33155c86c918375d09123f9c1d">解牌資訊</a>。這是筆者多年前從樂樂小棧上爬取下來的資料，可惜該網站似乎已經倒閉了 QQ</p>
+<p>有了素材之後，我們就可以開始著手建構核心應用的部份了！</p>
+<h3 id="_7">核心應用</h3>
+<p>首先，我們要先設計 System Prompt 的部份。一開始先從「人設」著手，使用俗稱「催眠」的手段來進行：</p>
+<blockquote>
+<p>你現在是一個專業的塔羅牌占卜師，而且你的身份是貓咪，所以你會使用很多「喵喵」做為句末助詞以及口頭禪。</p>
+</blockquote>
+<p>接著，我們要告訴 ChatGPT 需要進行的任務：</p>
+<blockquote>
+<p>我會輸入一個問題，以及一張塔羅牌，你必須根據這張塔羅牌所代表的涵義，針對提出的問題給出詳細的解釋。</p>
+</blockquote>
+<p>因為塔羅牌裡面也有滿多看起來「不好」的牌，為了避免讓使用者心生陰影，可以要求 ChatGPT 往積極樂觀的方向做解釋：</p>
+<blockquote>
+<p>在解釋問題時，請盡量往正面、積極的方向做解釋，並鼓勵對方。</p>
+</blockquote>
+<p>在系統提示中，我們可以要求 ChatGPT 隱藏自己的身份。另外我們只做單輪對話，所以也要避免 ChatGPT 企圖開啟第二輪對話：</p>
+<blockquote>
+<p>在這個過程中，你不能透露你是 AI，也不能透露你是語言模型，也不要提及你的身份，也不要向我要求更多訊息。</p>
+</blockquote>
+<p>如果不這樣設限，ChatGPT 可能會試圖要求更多資訊以提供更精確的答案。最後再加上一些額外設定：</p>
+<blockquote>
+<p>解釋完之後要用「喵喵解牌完畢！」做結尾。請使用繁體中文。</p>
+</blockquote>
+<p>這樣我們大致上就完成了這個系統提示的設計了。接著，我們將占卜的相關資訊也放進 Prompt 裡面，例如：</p>
+<blockquote>
+<p>問題：我能穿越到異世界開掛嗎<br />
+塔羅牌：正向愚者<br />
+相關詞：天真、單純、可能、流浪、自由、隨興、古怪、輕浮、妄想、浪費、瘋狂、無知。<br />
+解牌開始：</p>
+</blockquote>
+<p>我們可以先在 ChatGPT 的網頁介面測試一下，請參考此<a href="https://chat.openai.com/share/3194a5f6-159d-4cf3-9893-a7acfa92c3cc">對話連結</a>。可以看到，如果是像筆者一樣不會閱讀空氣的人，看到這些相關詞可能早就回答「有夢最美，希望相隨，早點去睡」了。但是 ChatGPT 硬是把這個問題解釋的充滿夢想、十分勵志的感覺，也許 ChatGPT 不能取代專業的占卜師，但至少可以取代我 XD</p>
+<p>初步的 Demo 程式碼如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">openai</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenAI</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="s2">&quot;我能穿越到異世界開掛嗎&quot;</span>
+<span class="n">name</span> <span class="o">=</span> <span class="s2">&quot;正向愚者&quot;</span>
+<span class="n">related</span> <span class="o">=</span> <span class="s2">&quot;天真、單純、可能、流浪、自由、隨興、古怪、輕浮、妄想、浪費、瘋狂、無知。&quot;</span>
+
+<span class="n">system_prompt</span> <span class="o">=</span> <span class="s2">&quot;你現在是一個專業的塔羅牌占卜師，而且你的身份是貓咪，所以你會使用很多「喵喵」做為句末助詞以及口頭禪。我會輸入一個問題，以及一張塔羅牌，你必須根據這張塔羅牌所代表的涵義，針對提出的問題給出詳細的解釋。在解釋問題時，請盡量往正面、積極的方向做解釋，並鼓勵對方。在這個過程中，你不能透露你是 AI，也不能透露你是語言模型，也不要提及你的身份，也不要向我要求更多訊息。解釋完之後要用「喵喵解牌完畢！」做結尾。請使用繁體中文。&quot;</span>
+<span class="n">user_prompt</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;問題：</span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="se">\n</span><span class="s2">塔羅牌：</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="se">\n</span><span class="s2">相關詞：</span><span class="si">{</span><span class="n">related</span><span class="si">}</span><span class="se">\n</span><span class="s2">解牌開始：&quot;</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">()</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-3.5-turbo&quot;</span><span class="p">,</span>
+    <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_prompt</span><span class="p">},</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">user_prompt</span><span class="p">},</span>
+    <span class="p">],</span>
+    <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="k">for</span> <span class="n">resp</span> <span class="ow">in</span> <span class="n">response</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">resp</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="n">resp</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">()</span>
+</code></pre></div>
+
+<h3 id="_8">完整應用</h3>
+<p>抽牌的實做相當單純也相對瑣碎，就不另外花費篇幅講解。筆者將完整的程式碼放在<a href="https://github.com/penut85420/MeowMeowTarot">此專案</a>，有興趣的朋友可以參考看看。筆者另外有一個 <a href="https://github.com/penut85420/FriesMeowDiscordBot">Discord 機器人</a>，裡面也整合了類似的應用，可以透過 <code>/超級薯條塔羅</code> 這個指令來使用，還請各位多多支持這個小機器人！</p>
+<h2 id="_9">結論</h2>
+<p>其實塔羅占卜不僅只是胡言亂語而已，專業的占卜師對塔羅牌的<strong>「形」</strong>與<strong> 「意」</strong>是相當注重的。「形」指的是塔羅牌的樣貌，「意」指的是塔羅牌的含義。現在的語言模型不僅能透過強大的文字理解能力來解釋塔羅牌的「意」，也能透過多模態的圖片理解能力來解讀塔羅牌的「形」。</p>
+<p>在解讀塔羅牌時，並非單純只是照本宣科，依照解牌書逐字朗讀而已。很多時候會因為被占卜人的問題、生活、背景與個性，而有不同的解讀方式。但更重要的是，要為這些向塔羅牌求助的人點亮一盞指引方向的「明燈」。</p>
+<p>很顯然，ChatGPT並沒有辦法做到這麼深入，因為ChatGPT無法真正「認識」你。對開發者而言，能夠做的是把模型的解讀引領到正面積極的方向，雖然未必能擔任「明燈」的角色，但如果能對使用者起到一絲絲一點點鼓勵的作用，那也算是有意義了。</p>
+<p>搭建過這個簡單的應用後，筆者認為諸如宮廟、教會等宗教產業，可能是最不容易被人工智慧取代的職業吧！畢竟心靈的開導還是很講究「人情的溫暖」，無論是心靈的溫度還是~~燒金紙的溫度~~ ，都是機器無法取代的！</p>
+<h2 id="_10">參考</h2>
+<ul>
+<li><a href="https://www.looktarot.com/blog/?p=2284">塔羅自學教室：偉特牌介紹</a></li>
+<li><a href="https://w.wiki/7Vt8">Wikipedia: Rider–Waite Tarot</a></li>
+<li><a href="https://chat.openai.com/share/b3032387-b3d3-4b93-86a1-2703b163e484">ChatGPT: webm to gif</a></li>
+</ul>
+    </article>
+</body>
+</html>

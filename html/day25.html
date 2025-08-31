@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 25 - PEFT & LoRA 訓練框架</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-25-peft-lora">LLM Note Day 25 - PEFT &amp; LoRA 訓練框架</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10336491">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>在單張消費級顯卡上全微調 (Fully Fine-Tune, FFT) 一個 7B 參數量以上的模型幾乎是不可能的，這時神秘的笑臉再次出手拯救了我們。由 Hugging Face 開發的 <a href="https://github.com/huggingface/peft">PEFT</a> (Parameter-Efficient Fine-Tuning) 套件集合了許多具有<strong>參數效率</strong> 的微調方法，讓我們可以不需要 FFT 也能對一個高參數量的模型進行訓練。其中 <a href="https://arxiv.org/abs/2106.09685">LoRA</a> 是個相當受歡迎的方法，今天就來探討 PEFT &amp; LoRA 的訓練方式。</p>
+<p><img alt="可愛貓貓 Day 25" src="../images/day25_img01.png" /></p>
+<h2 id="_2">使用方法</h2>
+<p>在原本的 HF Transformers 中，一般的訓練流程大致如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="gh">#</span> 讀取模型
+model = ModelCls.from_pretrained(...)
+
+<span class="gh">#</span> 設定參數
+train_args = TrainingArguments(...)
+trainer = Trainer(model, ...)
+
+<span class="gh">#</span> 開始訓練
+trainer.train()
+trainer.save_model()
+</code></pre></div>
+
+<p>PEFT 的訓練方法可以很輕鬆的整合進去：</p>
+<div class="codehilite"><pre><span></span><code><span class="gh">#</span> 讀取模型
+model = ModelCls.from_pretrained(...)
+
+<span class="gh">#</span> 使用 PEFT LoRA
+peft_config = LoraConfig(...)
+model = get_peft_model(model, peft_config)
+
+<span class="gh">#</span> 設定參數
+train_args = TrainingArguments(...)
+trainer = Trainer(model, ...)
+
+<span class="gh">#</span> 開始訓練
+trainer.train()
+trainer.save_model()
+</code></pre></div>
+
+<p>只需要加上兩個操作，就能輕鬆使用 PEFT 進行訓練。完整讀取模型的程式碼如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">peft</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoraConfig</span><span class="p">,</span> <span class="n">TaskType</span><span class="p">,</span> <span class="n">get_peft_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">peft.peft_model</span><span class="w"> </span><span class="kn">import</span> <span class="n">PeftModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span> <span class="k">as</span> <span class="n">ModelCls</span>
+
+<span class="c1"># 讀取 Model</span>
+<span class="n">model_name</span> <span class="o">=</span> <span class="s2">&quot;TheBloke/Llama-2-7b-chat-fp16&quot;</span>
+<span class="n">model</span><span class="p">:</span> <span class="n">ModelCls</span> <span class="o">=</span> <span class="n">ModelCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">model_name</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bfloat16</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># 讀取 Peft Model</span>
+<span class="n">peft_config</span> <span class="o">=</span> <span class="n">LoraConfig</span><span class="p">(</span>
+    <span class="n">task_type</span><span class="o">=</span><span class="n">TaskType</span><span class="o">.</span><span class="n">CAUSAL_LM</span><span class="p">,</span>
+    <span class="n">r</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span>
+    <span class="n">lora_alpha</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span>
+    <span class="n">lora_dropout</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">model</span><span class="p">:</span> <span class="n">PeftModel</span> <span class="o">=</span> <span class="n">get_peft_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">peft_config</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">print_trainable_parameters</span><span class="p">()</span>
+
+<span class="c1"># all params: 6,742,609,920</span>
+<span class="c1"># trainable params: 4,194,304</span>
+<span class="c1"># trainable%: 0.06220594176090199</span>
+</code></pre></div>
+
+<p>最後的 <code>model.print_trainable_parameters()</code> 告訴了我們這個模型總共有多少參數，其中可以訓練的參數量有多少。可以看到原本 6.7B 的參數量，只有 4M 的參數需要訓練，僅佔原本模型的 6.2% 而已。</p>
+<p>原本訓練一個 7B 模型，會消耗的 GPU 記憶體為：</p>
+<div class="codehilite"><pre><span></span><code><span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">模型權重</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">超巨大梯度</span>
+</code></pre></div>
+
+<p>根據 MPT 上的<a href="https://huggingface.co/mosaicml/mpt-7b-instruct/discussions/31">討論</a>與<a href="https://github.com/mosaicml/llm-foundry/tree/main/scripts/train#how-many-gpus-do-i-need-to-train-a-llm">文章</a>，對一個 7B 模型做 FFT 少說也要 40 ~ 80GB 左右！模型權重本身僅佔 15GB 左右，因此權重以外的東西至少多佔了兩倍左右。</p>
+<p>但是套上 LoRA 之後就變成：</p>
+<div class="codehilite"><pre><span></span><code><span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">模型權重</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">超迷你模型</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">超迷你梯度</span>
+</code></pre></div>
+
+<p>因為實際上只需要訓練這個 LoRA 小模型，所以需要計算的梯度也就跟著變小。這麼神奇的 LoRA 到底是怎麼辦到的呢？接下來就來介紹一下 LoRA 的原理。</p>
+<h2 id="lora">LoRA 原理</h2>
+<p>LoRA 是 Microsoft 提出的一種訓練方法，全名為 Low-Rank Adaptation，其核心概念是<strong>將大模型的權重凍結起來</strong> ，不去訓練他，並在旁邊放一個小模型，Forward 時<strong>將大模型與小模型的輸出合併</strong> ，但 Backward 時<strong>只計算小模型的梯度</strong> 。</p>
+<p><img alt="LoRA" src="../images/day25_img02.gif" /></p>
+<p>（圖源：<a href="https://huggingface.co/blog/trl-peft">HF Blog: TRL-PEFT</a>）</p>
+<h3 id="fft">FFT 運算</h3>
+<p>先來看看原本的 FFT 如何進行運算：</p>
+<ol>
+<li>假設我們的 Batch Size 為 <code>8</code></li>
+<li>假設原本的模型參數為 <code>100x100</code> 的矩陣 <code>W</code></li>
+<li>那輸入便是 <code>8x100</code> 的矩陣 <code>I</code></li>
+<li>推論時計算 <code>I(8x100) x W(100x100) = O1(8x100)</code></li>
+<li>結果會是一個 <code>8x100</code> 的輸出矩陣 <code>O1</code></li>
+</ol>
+<p>這個過程中，我們需要更新的矩陣 <code>W</code> 有 <code>100x100 = 10,000</code> 的參數量。</p>
+<h3 id="lora_1">LoRA 運算</h3>
+<p>接下來再看看 LoRA 如何進行運算：</p>
+<ol>
+<li>設定一個參數 <code>r</code> 為 <code>10</code></li>
+<li>根據此參數，將原本 <code>100x100</code> 的矩陣拆成： <ol>
+<li><code>100x10</code> 的矩陣 <code>A</code></li>
+<li><code>10x100</code> 的矩陣 <code>B</code></li>
+</ol>
+</li>
+<li>推論時計算變成 <code>IxAxB</code><ol>
+<li><code>I(8x100) x A(100x10) = C(8x10)</code></li>
+<li><code>C(8x10) x B(10x100) = O2(8x100)</code></li>
+</ol>
+</li>
+<li>結果一樣是一個 <code>8x100</code> 的輸出矩陣 <code>O2</code></li>
+<li>將兩個輸出矩陣 <code>O1(8x100)</code> 與 <code>O2(8x100)</code> 相加，同樣是 <code>8x100</code> 的矩陣</li>
+</ol>
+<p>因此將矩陣 <code>M</code> 拆成 <code>A</code>, <code>B</code> 兩矩陣在理論上是可行的，且需要更新的參數量變成：</p>
+<ol>
+<li><code>A(100x10) = 1,000</code></li>
+<li><code>B(100x10) = 1,000</code></li>
+</ol>
+<p>加起來總共 2,000 的參數量，比原本的 10,000 少了 80% 的參數量！這時參數 <code>r</code> 就是個關鍵，<code>r</code> 越大則小模型的參數量就越大，反之亦然。</p>
+<blockquote>
+<p>將 LoRA 與模型權重合併，並不會增加模型參數量。</p>
+</blockquote>
+<h3 id="_3">合併運算</h3>
+<p>這時線性代數重修兩次的筆者開始在想，為什麼將一個大模型與小模型合併不會增加參數量呢？又為什麼兩個形狀不一樣的 <code>A</code>, <code>B</code> 兩個小矩陣可以跟大矩陣 <code>W</code> 合併呢？讓我們來仔細分析：</p>
+<ol>
+<li>套上 LoRA 進行推論時，計算為 <code>IxW + IxAxB</code></li>
+<li>根據分配律將 <code>I</code> 提出來，改成 <code>Ix(W + AxB)</code><ol>
+<li><code>A(100x10) x B(10x100) = W'(100x100)</code></li>
+<li><code>W(100x100) + W'(100x100) = W"(100x100)</code></li>
+</ol>
+</li>
+<li>合併運算變成 <code>IxW"</code></li>
+</ol>
+<p>所以 <code>A</code>, <code>B</code> 兩矩陣就是這樣跟大矩陣 <code>W</code> 合併在一起的，而且 <code>W</code> 與 <code>W"</code> 的形狀是一樣的，因此最後參數量也沒有增加。</p>
+<h2 id="lora_2">回顧 LoRA 程式碼</h2>
+<p>瞭解 LoRA 的數學原理之後，我們再來重新回顧一次 LoRA 的設定檔：</p>
+<div class="codehilite"><pre><span></span><code><span class="nx">peft_config</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nx">LoraConfig</span><span class="p">(</span>
+<span class="w">    </span><span class="nx">task_type</span><span class="p">=</span><span class="nx">TaskType</span><span class="p">.</span><span class="nx">CAUSAL_LM</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">r</span><span class="p">=</span><span class="mi">8</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">lora_alpha</span><span class="p">=</span><span class="mi">32</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">lora_dropout</span><span class="p">=</span><span class="m m-Double">0.1</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>透過 <code>task_type</code> 可以指定不同的任務類型，LoRA 並不只用在 Decoder LM 訓練上，包含 Encoder 或 Seq2Seq 都是可以使用 LoRA 訓練的。</p>
+<p><code>LoraConfig</code> 裡面的 <code>r</code> 參數就是剛才介紹的 <code>r</code>，用來決定小模型的大小，也會一定程度的決定學習效果。但其實滿多研究指出，這個 <code>r</code> 的影響並不是很大，通常就選個 8, 16, 32 之類順眼的數字用就好。</p>
+<p><code>lora_alpha</code> 則會決定小模型的影響程度，也就是說 Alpha 值越高，越容易把大模型既有的能力給覆蓋掉。而 <code>lora_dropout</code> 就與一般的 Dropout 概念相同，用來對抗 Overfitting 用的參數。</p>
+<h2 id="lora_3">LoRA 推論</h2>
+<p>當我們使用 LoRA 完成訓練後，只會得到一個 Adapter 權重。透過 HF Transformers 進行推論時，使用 PEFT 讀取模型的方式如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">peft.peft_model</span><span class="w"> </span><span class="kn">import</span> <span class="n">PeftModelForCausalLM</span> <span class="k">as</span> <span class="n">PeftCls</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span> <span class="k">as</span> <span class="n">ModelCls</span>
+
+<span class="n">orig_model</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama-2-7b-chat-fp16&quot;</span>
+<span class="n">lora_model</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama-7B-TwAddr-LoRA&quot;</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">ModelCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">orig_model</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bfloat16</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">model</span><span class="p">:</span> <span class="n">PeftCls</span> <span class="o">=</span> <span class="n">PeftCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">model</span><span class="p">,</span>
+    <span class="n">lora_model</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bfloat16</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>接下來進行文本生成的用法與之前大致相同：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaTokenizerFast</span> <span class="k">as</span> <span class="n">TkCls</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">TextStreamer</span>
+
+<span class="n">tk</span><span class="p">:</span> <span class="n">TkCls</span> <span class="o">=</span> <span class="n">TkCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">orig_model</span><span class="p">)</span>
+<span class="n">ts</span> <span class="o">=</span> <span class="n">TextStreamer</span><span class="p">(</span><span class="n">tk</span><span class="p">)</span>
+
+<span class="n">tokens</span> <span class="o">=</span> <span class="n">tk</span><span class="p">(</span><span class="s2">&quot;Hello, &quot;</span><span class="p">,</span> <span class="n">return_tensors</span><span class="o">=</span><span class="s2">&quot;pt&quot;</span><span class="p">)</span>
+<span class="n">input_ids</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;input_ids&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span>
+
+<span class="n">model</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
+    <span class="n">inputs</span><span class="o">=</span><span class="n">input_ids</span><span class="p">,</span>
+    <span class="n">max_new_tokens</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
+    <span class="n">streamer</span><span class="o">=</span><span class="n">ts</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>這裡需要特別注意，原本的 HF Model 呼叫 <code>.generate</code> 時不需要指定 <code>inputs</code> 參數名稱，但是 PEFT 版的就會指定需要加這個參數名稱。</p>
+<h2 id="qlora">QLoRA</h2>
+<p><a href="https://arxiv.org/abs/2305.14314">QLoRA</a> 是由 bitsandbytes 作者 Tim Dettmers 提出的方法，他的原理很簡單，就是把原本參數凍結的 LLM 量化成 4-Bit 大小，這樣就能進一步減少 GPU 記憶體的消耗，在單張 24GB 的顯卡上甚至能微調 30B 參數量的模型！</p>
+<p>因此在 HF Transformers 裡面使用 QLoRA 的方式也相當簡單，只要加上 <code>load_in_8bit</code> 或 <code>load_in_4bit</code> 的參數即可：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">peft</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_peft_model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span> <span class="k">as</span> <span class="n">ModelCls</span>
+
+<span class="c1"># 讀取 Model</span>
+<span class="n">model_name</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama-2-7b-chat-fp16&quot;</span>
+<span class="n">model</span><span class="p">:</span> <span class="n">ModelCls</span> <span class="o">=</span> <span class="n">ModelCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">model_name</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
+    <span class="n">load_in_4bit</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># or load_in_8bit</span>
+<span class="p">)</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">get_peft_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</code></pre></div>
+
+<h2 id="_4">權重合併</h2>
+<p>完成 LoRA 訓練之後，主要會產生一份 Adapter 權重。筆者以 Llama 7B 訓練出來的 Adapter 權重實際上只有 16MB 這麼大而已，是個相當小的檔案。</p>
+<blockquote>
+<p><a href="https://huggingface.co/ckiplab/albert-tiny-chinese-ws/blob/main/pytorch_model.bin">Albert Tiny</a> 差不多就是 16MB 這個大小。</p>
+</blockquote>
+<p>根據我們昨天的 vLLM 評估方法，必須要將 Adapter 與原本的模型合併才能進行實驗。可以透過以下程式碼將兩份權重合併：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Union</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">peft</span><span class="w"> </span><span class="kn">import</span> <span class="n">PeftModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">peft.tuners.lora</span><span class="w"> </span><span class="kn">import</span> <span class="n">LoraModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span> <span class="k">as</span> <span class="n">ModelCls</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaTokenizerFast</span> <span class="k">as</span> <span class="n">TkCls</span>
+
+<span class="c1"># LoRA Model 的 Typing</span>
+<span class="n">PeftCls</span> <span class="o">=</span> <span class="n">Union</span><span class="p">[</span><span class="n">PeftModel</span><span class="p">,</span> <span class="n">LoraModel</span><span class="p">]</span>
+
+<span class="c1"># 指定模型路徑</span>
+<span class="n">orig_model</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama-2-7b-chat-fp16&quot;</span>
+<span class="n">lora_model</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama-7B-TwAddr-LoRA&quot;</span>
+<span class="n">output_dir</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama-7B-TwAddr-Merged&quot;</span>
+
+<span class="c1"># 讀取原本的模型</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">ModelCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">orig_model</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float16</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># 讀取 Peft 模型</span>
+<span class="n">model</span><span class="p">:</span> <span class="n">PeftCls</span> <span class="o">=</span> <span class="n">PeftModel</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">model</span><span class="p">,</span>
+    <span class="n">lora_model</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float16</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># 將 LoRA 權重合併到原本的模型裡面並存下來</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">merge_and_unload</span><span class="p">()</span>
+<span class="n">model</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+
+<span class="c1"># Tokenizer 也要跟著另外存一份</span>
+<span class="n">tk</span><span class="p">:</span> <span class="n">TkCls</span> <span class="o">=</span> <span class="n">TkCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">orig_model</span><span class="p">)</span>
+<span class="n">tk</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+</code></pre></div>
+
+<p>如此一來，我們就能獲得完整權重的合併模型了。合併完之後的模型就可以跟一般的模型一樣操作，例如轉換成 gguf 格式或是進行 GPTQ 訓練等等。</p>
+<p>要特別注意，即便你是使用 QLoRA 的方式進行訓練，在合併權重時也必須用 FP16 讀取原本的模型，目前是不能將 LoRA Adapter 合併到一個 INT8 模型上的。</p>
+<p>轉換完成後，就可以使用昨天的 vLLM 評估程式來評估一下今天用 LoRA 訓練出來的模型效果如何了。記得宣告 LLM 時要指定 FP16 不然記憶體會爆開：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">vllm</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLM</span>
+
+<span class="n">llm</span> <span class="o">=</span> <span class="n">LLM</span><span class="p">(</span><span class="n">model_name</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;float16&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>使用 LoRA 微調 Llama 7B 的結果如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">Accuracy</span><span class="o">:</span><span class="w"> </span><span class="mf">99.60</span><span class="o">%</span>
+</code></pre></div>
+
+<p>Wow 已經相當接近全對了！由此可見，我們使用 FFT 去訓練一個模型，頂多只能開到 1B, 3B 的參數量，但效果是不如用 LoRA 去訓練一個 7B 模型的。因此雖然 LoRA 在同參數量下沒辦法比 FFT 好，但是能在硬體成本與模型效能之間達到一個理想的平衡點。</p>
+<h2 id="_5">訓練細節</h2>
+<p>因為 LoRA 是嘗試使用一個小模型來改變大世界，所以小模型必須很努力才能發揮影響力，因此通常使用 LoRA 訓練時的 Learning Rate 都可以設定的比較高。筆者通常會從 <code>1e-3</code>, <code>4e-5</code> 開始試，可以自行實驗看看哪個 Learning Rate 比較適合。</p>
+<p>雖然經常有研究指出 LoRA 的訓練效果往往不如 FFT 來得好，但 FFT 除了訓練成本高以外，對於剛接觸 LLM 訓練的人而言，也是比較容易訓練失敗的方法，因為 FFT 其實很容易發生 Overfitting，必須堆疊一些實驗經驗才比較能夠避開。</p>
+<p>而 LoRA 訓練成本低速度快，且既有的模型權重依然保留，還能發揮一部分的影響力，所以 LoRA 訓練比較不容易失敗，有時更容易得到相對理想的結果。不過這也只是筆者的自身經驗談而已，到底使用哪個方法比較好，取決於實驗的設計與環境。</p>
+<p>在 PEFT 裡面不只收錄了 LoRA 這種方法而已，另外還有 P-Tuning 和 (IA)^3 之類的訓練手法，大家也都可以去嘗試看看。</p>
+<h2 id="_6">結論</h2>
+<p>今天介紹了偉大笑臉製作的 PEFT 套件以及 LoRA 訓練方法，使得高參數量模型的訓練更加平易近人，對於推動整個開源社群參與 LLM 的開發相當有幫助。並且加上 Quantization 技術加持的 QLoRA 訓練法，更進一步減少了訓練時的記憶體消耗，使得單卡訓練 30B LLM 不再是夢想。</p>
+<p>即便如此，到這裡依然會遇到另外一個問題。雖然使用 LoRA/QLoRA 能夠跑得動這個玩具實驗，但是當我們的訓練資料長度再長一點，記憶體又再度爆開了。</p>
+<p>筆者實測 Llama 13B 4-Bit 訓練到 1K Tokens 以上就不行了，但 1K Tokens 對現在的應用而言侷限性實在太大。若想要再往上訓練，就需要加上 Gradient Checkpoint 的技術了，明天就來介紹這個技術。</p>
+<h2 id="_7">參考</h2>
+<ul>
+<li><a href="https://github.com/huggingface/peft">GitHub: PEFT</a></li>
+<li><a href="https://huggingface.co/docs/peft/conceptual_guides/lora">HF Docs: LoRA</a></li>
+<li><a href="https://huggingface.co/blog/trl-peft">HF Blog: TRL-PEFT</a></li>
+<li><a href="https://huggingface.co/blog/ram-efficient-pytorch-fsdp">HF Blog: FSDP</a></li>
+<li><a href="https://arxiv.org/abs/2106.09685">arXiv Paper: LoRA</a></li>
+<li><a href="https://arxiv.org/abs/2305.14314">arXiv Paper: QLoRA</a></li>
+</ul>
+    </article>
+</body>
+</html>

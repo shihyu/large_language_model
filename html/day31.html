@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 31 - Flash Attention</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-31-flash-attention">LLM Note Day 31 - Flash Attention</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10340283">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>最近 Hugging Face Transformers 整合了 Flash Attention 2，可以減少記憶體消耗並提昇模型運算的速度，且使用方式非常簡單，來分享一下這個用法。</p>
+<h2 id="flash-attention">Flash Attention</h2>
+<p><a href="https://arxiv.org/abs/2205.14135">Flash Attention</a> 為去年五月 Stanford University 提出的論文，作者設計了一個 IO-Aware 的演算法，根據裝置的 IO 速度來最佳化 Attention 的運算，並將 Softmax 運算拆解開來，以減少 GPU 記憶體的消耗。在今年七月作者又發表了一篇 <a href="https://arxiv.org/abs/2307.08691">Flash Attention 2</a> 的論文，進一步提昇了 Flash Attention 的速度。</p>
+<p>在 Hugging Face Text Generation Inference (TGI) 裡面，很早就整合了 Flash Attention 的技術，一直到兩週前 HF Transformers 才完成 Flash Attention 的整合。在 HF Transformers 裡面調用 Flash Attention 2 相當簡單，只要加上 <code>use_flash_attention_2</code> 的參數即可：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">LlamaForCausalLM</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">&quot;TheBloke/Llama-2-7b-chat-fp16&quot;</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
+    <span class="n">use_flash_attention_2</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>將 <code>model</code> 實際印出來，可以看到 Attention Layer 變成 Flash Attention 2 的版本：</p>
+<div class="codehilite"><pre><span></span><code>...
+(0-31): 32 x LlamaDecoderLayer(
+    (self_attn): LlamaFlashAttention2(
+        (q_proj): Linear(in_features=4096, out_features=4096, bias=False)
+        (k_proj): Linear(in_features=4096, out_features=4096, bias=False)
+        (v_proj): Linear(in_features=4096, out_features=4096, bias=False)
+        (o_proj): Linear(in_features=4096, out_features=4096, bias=False)
+        (rotary_emb): LlamaRotaryEmbedding()
+    )
+    ...
+)
+...
+</code></pre></div>
+
+<p>透過以下程式碼來粗略估計推論時會用到的記憶體：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span> <span class="k">as</span> <span class="n">ModelCls</span>
+
+<span class="n">model</span><span class="p">:</span> <span class="n">ModelCls</span> <span class="o">=</span> <span class="n">ModelCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">&quot;TheBloke/Llama-2-7b-chat-fp16&quot;</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
+    <span class="n">load_in_8bit</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">use_flash_attention_2</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">unit_gib</span> <span class="o">=</span> <span class="mi">1024</span> <span class="o">**</span> <span class="mi">3</span>
+
+<span class="n">curr_mem</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">memory_reserved</span><span class="p">()</span> <span class="o">/</span> <span class="n">unit_gib</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Initial: </span><span class="si">{</span><span class="n">curr_mem</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> GiB&quot;</span><span class="p">)</span>
+
+<span class="n">batch_size</span> <span class="o">=</span> <span class="mi">2</span>
+<span class="n">seq_len</span> <span class="o">=</span> <span class="mi">3072</span>
+<span class="n">inn</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">LongTensor</span><span class="p">([[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">seq_len</span><span class="p">]</span> <span class="o">*</span> <span class="n">batch_size</span><span class="p">)</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">inn</span><span class="p">)</span>
+
+    <span class="n">infer_mem</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">memory_reserved</span><span class="p">()</span> <span class="o">/</span> <span class="n">unit_gib</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Inference: </span><span class="si">{</span><span class="n">infer_mem</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> GiB&quot;</span><span class="p">)</span>
+<span class="k">except</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Inference: OOM&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>將模型量化為 8-Bit 時，權重本身約佔用 7 GiB。當我們使用 Flash Attention 2 對長度 3K 的輸入進行推論時，約需要消耗 13.1 GiB。若把 Flash Attention 2 關掉的話，則要消耗 16.5 GiB。當長度越長，消耗的記憶體差距越大，將不同 Batch Size 與 Sequence Length 的關係畫成線圖如下：</p>
+<p><img alt="Flash Attention 2" src="../images/day31_img01.png" /></p>
+<p>實線為使用 Flash Attention 2，而虛線則沒有使用，可以看到 Flash Attention 2 的記憶體消耗呈現線性關係，而原本的 Attention 則是平方成長上去。</p>
+<p>目前實測起來，記憶體部份似乎只有推論階段受益於 Flash Attention 機制，訓練階段似乎沒有變化。速度部份也許有變化，但筆者尚未完成這個部份的測試。</p>
+<h2 id="_2">參考</h2>
+<ul>
+<li><a href="https://github.com/huggingface/transformers/releases/tag/v4.34.0">GitHub: HF Transformers Release v4.34</a></li>
+<li><a href="https://github.com/Dao-AILab/flash-attention">GitHub: Flash Attention</a></li>
+<li><a href="https://github.com/haotian-liu/LLaVA/blob/main/llava/train/llama_flash_attn_monkey_patch.py">GitHub: LLaVA Flash Attention Monkey Patch</a></li>
+<li><a href="https://arxiv.org/abs/2205.14135">arXiv Paper: Flash Attention</a></li>
+<li><a href="https://arxiv.org/abs/2307.08691">arXiv Paper: Flash Attention 2</a></li>
+</ul>
+    </article>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 33 - AutoAWQ</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-33-autoawq">LLM Note Day 33 - AutoAWQ</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10340849">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p><a href="https://arxiv.org/abs/2306.00978">Activation-Aware Weight Quantization (AWQ)</a> 是類似於 GPTQ 的另外一種量化方法，同樣也是透過少量的校準資料集來進行更精準的量化，但是其量化模型的過程所需花費的時間，相較於 GPTQ 而言快了很多。量化後的模型結構，在推論階段時可以有相當快的速度。在社群上也有類似 AutoGPTQ 的 <a href="https://github.com/casper-hansen/AutoAWQ">AutoAWQ</a> 這種方便的工具可用，大大簡化了整體量化的流程。今天就來介紹 AWQ 的概念與如何使用 AutoAWQ 進行量化。</p>
+<h2 id="_2">原理概念</h2>
+<p>AWQ 的論文指出，像是 GPTQ 這種透過反向傳播來進行量化的方法，可能會使 LLM 在校準資料集上發生 Overfitting 的情形。因此 AWQ 並不仰賴反向傳播，只透過前向運算來觀察輸出的分佈 (Activation Distribution) 並尋找重要的模型權重，這些權重在論文中被稱為 <strong>Salient Weights</strong> 。作者指出，只要將其中 1% 的重要權重保留為 FP16 的資料型態，就能大幅降低量化帶來的誤差。</p>
+<p>但如果為了保護這些分散在不同地方的重要權重，而使得整份權重量化完後是混精度的，則會使計算效率降低。因此作者引入 <strong>Activation-Aware Scaling</strong> 的技巧來對每組權重做量化，使得重要權重能夠獲得保護的同時，也能夠避免混精度權重以提昇硬體友善度，降低運算瓶頸，在實際推論上可以有相當快的速度。</p>
+<h2 id="gemv-vs-gemm">GEMV vs GEMM</h2>
+<p>AWQ 分成 GEMV 與 GEMM 兩種矩陣乘法。因為文件沒有特別提到，所以筆者稍微雲了一下，GEMV 應該是指 General Matrix Vector Multiply，是矩陣對向量的乘法。而 GEMM 應該是指 General Matrix Multiply，是矩陣對矩陣的乘法。</p>
+<p>GEMV 在單筆推論時，速度比 GEMM 快，但是當 Context 較大量時速度比較慢。也就是說 Prefill 的 Token 量越大，越適合使用 GEMM 的矩陣乘法。因此若是要進行 LLM Service 部署，一般而言選擇 GEMM 即可。</p>
+<p>註：根據此 <a href="https://github.com/casper-hansen/AutoAWQ/issues/217">Issue</a> 所述，目前 vLLM 並不支援 GEMV 因為他只能在 Batch Size 1 的情況下使用。</p>
+<h2 id="_3">量化工具</h2>
+<p>AutoAWQ 是個專門對 LLM 進行 AWQ 量化的工具，因為量化的過程是一層一層的量化，而且 AutoAWQ 可以將模型權重本身放在 CPU 裡面，只有需要量化時才把其中一層的權重放在 GPU Memory 裡面，因此記憶體的消耗非常少，甚至能用單張 RTX 3090 24GB 來量化 70B 規模的模型。</p>
+<p>最近正值 PyTorch 更換 CUDA 版本的日子，所以套件之間的相依關係開始有些複雜，因此建議要用 AutoAWQ 的話，最好開一個新的 Conda 環境：</p>
+<div class="codehilite"><pre><span></span><code>conda create -n AutoAWQ python=3.10
+conda activate AutoAWQ
+pip install autoawq==0.1.7  # 此為筆者最後測試的版本
+</code></pre></div>
+
+<p>安裝好 AutoAWQ 後，可以使用 <code>AutoAWQForCausalLM</code> 類別讀取原始模型：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">awq</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoAWQForCausalLM</span>
+
+<span class="n">model_dir</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama2-7B&quot;</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">AutoAWQForCausalLM</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">model_dir</span><span class="p">,</span>
+    <span class="n">torch_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float16</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span>  <span class="c1"># 權重可以放在 CPU 就好</span>
+    <span class="n">safetensors</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># 如果有支援 Safetensors 的話就開啟</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>這裡我們將模型放在 CPU RAM 裡面，避免 FP16 權重佔用太多記憶體，以至於 AutoAWQ 沒有空間進行量化運算。接下來，我們需要一份校準資料集，預設會使用 <a href="https://huggingface.co/datasets/mit-han-lab/pile-val-backup"><code>mit-han-lab/pile-val-backup</code></a> 這份資料集進行校準，但我們也可以自行準備，只要把資料以 String List 的形式存放即可：</p>
+<div class="codehilite"><pre><span></span><code><span class="err">#</span><span class="w"> </span><span class="n">此為示範用的校準資料集</span><span class="err">，</span><span class="n">請根據自身應用替換成適當資料集</span>
+<span class="err">#</span><span class="w"> </span><span class="n">只要是</span><span class="w"> </span><span class="n">list</span><span class="o">[</span><span class="n">str</span><span class="o">]</span><span class="w"> </span><span class="n">的型態且</span><span class="w"> </span><span class="n">Token</span><span class="w"> </span><span class="n">數量要夠多就能量化</span>
+<span class="n">calib_data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">[</span><span class="n">&quot;Hello, World! &quot; * 8</span><span class="o">]</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">16</span>
+</code></pre></div>
+
+<p>如果給的文本太短太少的話，進行量化時會發生 <code>RuntimeError: torch.cat(): expected a non-empty list of Tensors</code> 的錯誤。這是因為在 <code>awq/utils/calib_data.py</code> 第 30 行，作者放了一個 Token 數量必須大於 512 才會拿來用的條件，可能是因為<a href="https://github.com/casper-hansen/AutoAWQ/issues/191">原本 AWQ 的實做</a>就是如此的緣故。</p>
+<p>接下來放上相關設定，並開始進行量化：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoTokenizer</span> <span class="k">as</span> <span class="n">TkCls</span>
+
+<span class="n">tokenizer</span> <span class="o">=</span> <span class="n">TkCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">model_dir</span><span class="p">)</span>
+
+<span class="c1"># 相關設定</span>
+<span class="n">quant_config</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="n">zero_point</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">q_group_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span>
+    <span class="n">w_bit</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+    <span class="n">version</span><span class="o">=</span><span class="s2">&quot;GEMM&quot;</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># 進行量化</span>
+<span class="n">model</span><span class="o">.</span><span class="n">quantize</span><span class="p">(</span>
+    <span class="n">tokenizer</span><span class="p">,</span>
+    <span class="n">quant_config</span><span class="o">=</span><span class="n">quant_config</span><span class="p">,</span>
+    <span class="n">calib_data</span><span class="o">=</span><span class="n">calib_data</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># 儲存量化結果</span>
+<span class="n">output_dir</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama2-7B-AWQ&quot;</span>
+<span class="n">model</span><span class="o">.</span><span class="n">save_quantized</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+<span class="n">tokenizer</span><span class="o">.</span><span class="n">save_pretrained</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+</code></pre></div>
+
+<p>筆者實測使用 RTX 3090 24GB 量化一個 7B 模型，大約只要七八分鐘就能完成。如果 CPU RAM 夠大，也能拿來量化 70B 的模型，大概要花費 100 分鐘左右。不過 70B 的模型即便量化到 4-Bit 也不能放在一張 24GB GPU 裡面使用就是了 QQ</p>
+<p>這些量化完的模型，在 HF Transformers 裡面可以直接讀取進來使用：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaForCausalLM</span> <span class="k">as</span> <span class="n">ModelCls</span>
+
+<span class="n">model_dir</span> <span class="o">=</span> <span class="s2">&quot;Models/Llama2-7B-AWQ&quot;</span>
+<span class="n">model</span><span class="p">:</span> <span class="n">ModelCls</span> <span class="o">=</span> <span class="n">ModelCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="n">model_dir</span><span class="p">,</span>
+    <span class="n">device_map</span><span class="o">=</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span>
+    <span class="n">use_safetensors</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>  <span class="c1"># 約 4.5 GiB</span>
+</code></pre></div>
+
+<p>不需要任何額外的設定就能讀取，雖然跟硬體效能有關，但 AWQ 模型在讀取速度上快滿多的。這種跟量化有關的技術，大神 <a href="https://huggingface.co/models?search=thebloke%20awq">TheBloke</a> 同樣不會錯過。如果在 Hugging Face Hub 上搜尋 AWQ 的話，一字排開幾乎都是 TheBloke 上傳的模型。</p>
+<p>從論文的描述來看，模型的精確度與校準資料集的內容相關性小的多，因此多數情況下直接拿別人上傳的 AWQ 模型來用理論上是沒問題的。但是實務上還是需要自行評測過才會知道是否沒問題，如果真的出問題了，或許就要考慮用自己的資料集來做校準量化了。</p>
+<p>在推論的部份，與原本的用法並無二致：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaTokenizerFast</span> <span class="k">as</span> <span class="n">TkCls</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">TextStreamer</span>
+
+<span class="n">tk</span><span class="p">:</span> <span class="n">TkCls</span> <span class="o">=</span> <span class="n">TkCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">model_dir</span><span class="p">)</span>
+<span class="n">ts</span> <span class="o">=</span> <span class="n">TextStreamer</span><span class="p">(</span><span class="n">tk</span><span class="p">)</span>
+
+<span class="n">prompt</span> <span class="o">=</span> <span class="s2">&quot;Hello, &quot;</span>
+<span class="n">tokens</span> <span class="o">=</span> <span class="n">tk</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">return_tensors</span><span class="o">=</span><span class="s2">&quot;pt&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">&quot;cuda&quot;</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="o">**</span><span class="n">tokens</span><span class="p">,</span> <span class="n">max_new_tokens</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">streamer</span><span class="o">=</span><span class="n">ts</span><span class="p">)</span>
+</code></pre></div>
+
+<p>實務上，更推薦使用 <a href="https://github.com/vllm-project/vllm">vLLM</a> 或 <a href="https://github.com/huggingface/text-generation-inference">TGI</a> 來運行 AWQ 模型，請參考各框架的相關文件。</p>
+<p><a href="https://docs.vllm.ai/en/latest/quantization/auto_awq.html">vLLM AutoAWQ Usage</a> | <a href="https://huggingface.co/docs/text-generation-inference/basic_tutorials/launcher#quantize">TGI CLI Quantize</a></p>
+<h2 id="_4">參考</h2>
+<ul>
+<li><a href="https://arxiv.org/abs/2306.00978">arXiv Paper - AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration</a></li>
+<li><a href="https://github.com/mit-han-lab/llm-awq">GitHub - AWQ</a></li>
+<li><a href="https://github.com/casper-hansen/AutoAWQ">GitHub - AutoAWQ</a></li>
+</ul>
+    </article>
+</body>
+</html>

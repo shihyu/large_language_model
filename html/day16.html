@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 16 - ggml & llama.cpp</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-16-ggml-llamacpp">LLM Note Day 16 - ggml &amp; llama.cpp</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10331129">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p><a href="https://github.com/ggerganov/ggml">ggml</a> 是 <a href="https://github.com/ggerganov">ggerganov</a> 開發的一個機器學習框架，主打純 C 語言、輕量化且可以在 Apple 裝置上執行等功能。大概 2022 年底的時候，就常常看到 ggml 登上 GitHub Trending 趨勢榜。在 Meta 推出 LLaMA 之後，作者順勢製作了一個 <a href="https://github.com/ggerganov/llama.cpp">llama.cpp</a> 專案，其高速讀取模型、低硬體需求、極低位元量化等功能深深吸引各大 LLM 使用者，並在 GitHub 上迅速竄紅。今天就來介紹一下 ggml 與 llama.cpp 這兩份專案。</p>
+<p><img alt="可愛貓貓 Day 16" src="../images/day16_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="_2">概覽</h2>
+<h3 id="ggml">ggml</h3>
+<p><a href="https://github.com/ggerganov/ggml">ggml</a> 是個泛用型的機器學習框架，可以應用在很多模型上。從 ggml 的 GitHub 首頁可以看到除了 <a href="https://github.com/ggerganov/ggml/tree/master/examples/gpt-2">GPT-2</a>, <a href="https://github.com/ggerganov/llama.cpp">Llama</a> 等純文字的語言模型以外，甚至連 <a href="https://github.com/monatis/clip.cpp">CLIP</a>, <a href="https://github.com/ggerganov/ggml/tree/master/examples/whisper">Whisper</a>, <a href="https://github.com/leejet/stable-diffusion.cpp">Stable Diffusion</a> 這些圖片語音相關的模型都有。缺點是 ggml 遇到新的模型架構時，必須自行實做沒看過的模組，不像 ONNX 遇到任何架構都能直接輸出一個統一格式的檔案。</p>
+<h3 id="llamacpp">llama.cpp</h3>
+<p><a href="https://github.com/ggerganov/llama.cpp">llama.cpp</a> 是 ggml 作者實做 LLaMA 模型架構的專案，但因為 LLaMA 實在太紅了，這份專案甚至開始喧賓奪主，很多 ggml 相關的改動都是從 llama.cpp 流過來的。也因此，有很多 llama.cpp 有的功能或工具，在原生的 ggml 可能都還沒開始支援。</p>
+<p>因為 llama.cpp 是針對特定模型架構運行的專案，因此並不是所有模型都能透過這個專案操作，例如 GPT, StarCoder 這些模型，但他們都有各自的 ggml 實做專案。接下來我們以 llama.cpp 為主，介紹其環境建置與相關工具的使用。</p>
+<p>在此之前，建議可以先下載一個 GGUF 格式的 Llama 2 7B Chat 模型下來，等等編譯完可以直接做測試。如果只是想稍微試試可以下載 <a href="https://huggingface.co/TheBloke/Llama-2-7b-Chat-GGUF/resolve/main/llama-2-7b-chat.Q2_K.gguf">Q2_K</a> 版本，而使用 <a href="https://huggingface.co/TheBloke/Llama-2-7b-Chat-GGUF/resolve/main/llama-2-7b-chat.Q8_0.gguf">Q8_0</a> 版本的效果會比較好。如果想使用中文的話，可以考慮使用 <a href="https://huggingface.co/TheBloke/vicuna-7B-v1.5-GGUF">Vicuna</a> 或唐鳳上傳的 <a href="https://huggingface.co/audreyt/Taiwan-LLaMa-v1.0-GGUF">Taiwan Llama</a> GGUF 版模型。</p>
+<h2 id="_3">環境建置</h2>
+<p>llama.cpp 支援使用 cuBLAS 進行 GPU 運算，cuBLAS 是基於 CUDA 的一種函式庫。因此我們需要準備一個 CUDA 環境來讓 llama.cpp 可以操作 GPU。作者並沒有特別描述需要哪個 CUDA 版本以上，筆者是使用 CUDA 11.8 版。但無論如何，最重要的是<strong>編譯時的版本</strong> 要與<strong>執行時的版本</strong> 一樣，比較不容易出問題。除了 CUDA 以外還需要 CMake 編譯工具，以下示範使用 Conda 建立環境：</p>
+<div class="codehilite"><pre><span></span><code>conda create -n ggml python=3.11
+conda activate ggml
+conda install -c &quot;nvidia/label/cuda-11.8.0&quot; cuda
+pip install cmake
+</code></pre></div>
+
+<p>將 llama.cpp 複製下來：</p>
+<div class="codehilite"><pre><span></span><code>git clone https://github.com/ggerganov/llama.cpp --depth 1
+cd llama.cpp
+</code></pre></div>
+
+<p>我們使用 CMake 進行建置：</p>
+<div class="codehilite"><pre><span></span><code>mkdir build &amp;&amp; cd build
+cmake .. -DLLAMA_CUBLAS=ON --fresh
+</code></pre></div>
+
+<p>使用 <code>-DLLAMA_CUBLAS=ON</code> 參數啟用 cuBLAS 函式庫，若只想使用 CPU 的話把這個選項移掉就好。筆者這邊加上 <code>--fresh</code> 來強制 CMake 重新建立編譯資訊。在 <code>cmake</code> 執行的過程，確保以下訊息有出現：</p>
+<div class="codehilite"><pre><span></span><code><span class="o">--</span><span class="w"> </span><span class="nv">Found</span><span class="w"> </span><span class="nv">CUDAToolkit</span>:<span class="w"> </span><span class="o">/</span><span class="nv">home</span><span class="o">/</span><span class="nv">user</span><span class="o">/</span>.<span class="nv">miniconda3</span><span class="o">/</span><span class="nv">envs</span><span class="o">/</span><span class="nv">ggml</span><span class="o">/</span><span class="k">include</span><span class="w"> </span><span class="ss">(</span><span class="nv">found</span><span class="w"> </span><span class="nv">version</span><span class="w"> </span><span class="s2">&quot;11.8.89&quot;</span><span class="ss">)</span>
+<span class="o">--</span><span class="w"> </span><span class="nv">cuBLAS</span><span class="w"> </span><span class="nv">found</span>
+<span class="o">--</span><span class="w"> </span><span class="nv">The</span><span class="w"> </span><span class="nv">CUDA</span><span class="w"> </span><span class="nv">compiler</span><span class="w"> </span><span class="nv">identification</span><span class="w"> </span><span class="nv">is</span><span class="w"> </span><span class="nv">NVIDIA</span><span class="w"> </span><span class="mi">11</span>.<span class="mi">8</span>.<span class="mi">89</span>
+</code></pre></div>
+
+<p>如果沒有出現這些訊息的話，可能要確認一下 CUDA 環境是否設置正確，否則建置出來的程式會不能使用 GPU 而跑得很慢。</p>
+<p>最後進行完整建置：</p>
+<div class="codehilite"><pre><span></span><code>cmake --build . --config Release -j
+./bin/main --help  # 顯示參數說明
+./bin/main -m /path/to/model.gguf  # 測試模型運算
+</code></pre></div>
+
+<p>建置過程約需一兩分鐘左右，視 CPU 效能而有所不同。完成建置後，相關的主程式與工具會放在 <code>llama.cpp/build/bin</code> 底下。</p>
+<p>其實 llama.cpp 也支援在 Windows 或 Mac 建置，可以參考 GitHub 的說明進行。</p>
+<h2 id="_4">格式轉換</h2>
+<p>目前 llama.cpp 可以執行的模型文件格式稱為 GGUF 格式，若要將 Hugging Face 格式的模型轉換成 GGUF 格式，需要使用 llama.cpp 提供的 <code>convert.py</code> 工具。首先安裝必要套件：</p>
+<div class="codehilite"><pre><span></span><code>pip install numpy sentencepiece
+</code></pre></div>
+
+<p>按照以下指令轉換格式：</p>
+<div class="codehilite"><pre><span></span><code>python convert.py /path/to/hf-model --outfile model.gguf
+</code></pre></div>
+
+<p>這樣就可以輕鬆做轉換了，而且速度相當快 👍</p>
+<p>另外可以設定 <code>--outtype</code> 參數決定資料型態，這個階段支援 <code>f32</code>, <code>f16</code> 與 <code>q8_0</code>，推薦使用 <code>f16</code> 比較平衡一點。</p>
+<h2 id="main">主程式 main</h2>
+<p>main 是最基本的用法，有相當豐富的參數可以使用。最基本的是 <code>-m</code> 指定模型路徑與 <code>-ngl</code> 指定 GPU 讀取層數，如果 GPU 記憶體足夠的話，建議設定 <code>-ngl 100</code> 比較能確定把所有權重都讀進 GPU 裡面：</p>
+<div class="codehilite"><pre><span></span><code>./llama.cpp/build/bin/main -m llama-2-7b-chat.Q8_0.gguf -ngl 100
+</code></pre></div>
+
+<p>在沒有其他參數的情況下，程式會快速讀取完模型，然後自己開始瘋狂輸出，這通常是用來測試運作的速度有多快。調用 GPU 時，要確認前面讀取的時候有出現類似以下的訊息：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">llm_load_tensors</span><span class="p">:</span><span class="w"> </span><span class="n">offloading</span><span class="w"> </span><span class="mi">32</span><span class="w"> </span><span class="n">repeating</span><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">GPU</span>
+<span class="n">llm_load_tensors</span><span class="p">:</span><span class="w"> </span><span class="n">offloading</span><span class="w"> </span><span class="n">non</span><span class="o">-</span><span class="n">repeating</span><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">GPU</span>
+<span class="n">llm_load_tensors</span><span class="p">:</span><span class="w"> </span><span class="n">offloaded</span><span class="w"> </span><span class="mi">35</span><span class="o">/</span><span class="mi">35</span><span class="w"> </span><span class="n">layers</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">GPU</span>
+<span class="n">llm_load_tensors</span><span class="p">:</span><span class="w"> </span><span class="n">VRAM</span><span class="w"> </span><span class="n">used</span><span class="p">:</span><span class="w"> </span><span class="mf">6695.83</span><span class="w"> </span><span class="n">MB</span>
+</code></pre></div>
+
+<p>請確保是 <code>35/35</code> 而不是 <code>30/35</code> 之類的，否則就是代表有些 Layers 沒有放進 GPU，這些 Layers 會放到 CPU 裡面做 Offloading 運算，因此速度會大打折扣。</p>
+<p>如果想要進入互動模式，可以加上 <code>-ins</code> 參數：</p>
+<div class="codehilite"><pre><span></span><code>./llama.cpp/build/bin/main -m llama-2-7b-chat.Q8_0.gguf -ngl 100 -ins
+</code></pre></div>
+
+<p>用起來大概像這樣：</p>
+<div class="codehilite"><pre><span></span><code>&gt; hi
+Hi there! How are you?
+
+&gt; good!
+Great! I&#39;m glad to hear that. Is there anything you want to chat about or ask?
+</code></pre></div>
+
+<p>這個參數其實是用在 Alpaca 類的 Prompt Template，但是在 Llama 2 上也可以使用。</p>
+<p>一般來說會用 <code>-n</code> 指定最多生成多少 Tokens，並搭配 <code>--ignore-eos</code> 來評測模型或硬體的速度。透過 <code>-c</code> 參數可以指定模型的輸入長度，預設是 512，但目前的 llama 都支援到 2048 以上了。如果有相關應用會消耗到這麼大量的 Token 數的話，這個參數記得一定要開大，不然模型的輸出會看起來很奇怪。</p>
+<p>在純 CPU 的使用情況下，參數 <code>--threads</code> 對速度的影響滿大的。</p>
+<p>其他像是 <code>--top-k</code>, <code>--top-p</code>, <code>--temp</code> 等都是老面孔的 Sample Parameters 了，但 llama.cpp 還支援很多其他相當豐富的取樣參數，可以自行研究看看。</p>
+<p>最近 llama.cpp 增加了紀錄檔案的功能，不過頻繁測試的時候會長很多檔案出來，可以加上 <code>--log-disable</code> 來取消此功能。</p>
+<h2 id="quantize">量化工具 quantize</h2>
+<p>使用 <code>quantize</code> 程式可以對模型進行量化，llama.cpp 支援的相當廣泛，從 8-Bit, 6-Bit 到 2-Bit 都有。使用方法如下：</p>
+<div class="codehilite"><pre><span></span><code>./llama.cpp/build/bin/quantize model.fp16.gguf model.q2.gguf Q2_K
+</code></pre></div>
+
+<p>這是量化成 2-Bit 的指令，其他的量化格式請參考 <code>./quantize --help</code> 的描述。根據筆者的經驗，8-Bit 和 6-Bit 幾乎沒有損失的感覺，到了 4-Bit 以下才會有明顯感受到不同，但 GPU 使用量下降的也很多。不過這是我個人的主觀感受，選擇使用多少位元的量化，還是要根據實際應用的情況為主，並確保有充分的測試。</p>
+<h2 id="server">伺服器 server</h2>
+<h3 id="_5">基本服務</h3>
+<p><code>server</code> 是筆者相當喜歡的一個應用，他可以將模型變成一個 Service，並透過 HTTP API 來存取模型。參數與 <code>main</code> 大致相同，例如：</p>
+<div class="codehilite"><pre><span></span><code>./llama.cpp/build/bin/server -m vicuna-7b-v1.5.Q8_0.gguf -ngl 100
+</code></pre></div>
+
+<p>預設會在 <code>http://127.0.0.1:8080/</code> 開啟一個 LLM Service，也可以透過 <code>--host</code> 跟 <code>--port</code> 可以指定連接資訊，例如要公開在所有 IP 上可以用 <code>--host 0.0.0.0</code> 之類的。可以使用瀏覽器打開該網址，會有個網頁介面可以互動：</p>
+<p><img alt="Web" src="../images/day16_img02.png" /></p>
+<p>這裡可以設定一些 Prompt Template 與 Sample Parameters 等參數，在下面輸入訊息後就可以開始聊天：</p>
+<p><img alt="Chat" src="../images/day16_img03.png" /></p>
+<h3 id="completion-endpoint">Completion Endpoint</h3>
+<p>把 LLM Service 跑起來之後，我們就可以把模型當成一個 API 來使用：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+
+<span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;http://127.0.0.1:8080/completion&quot;</span>
+<span class="n">params</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;prompt&quot;</span><span class="p">:</span> <span class="s2">&quot;Hello, &quot;</span><span class="p">,</span> <span class="s2">&quot;n_predict&quot;</span><span class="p">:</span> <span class="mi">16</span><span class="p">}</span>
+<span class="n">resp</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+<span class="n">content</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="s2">&quot;content&quot;</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>  <span class="c1"># sweetie! How can I help you today?</span>
+</code></pre></div>
+
+<p>若要透過 Streaming 的方式顯示輸出，則需要設定 <code>stream</code> 參數為 True，且 <code>requests.post()</code> 也要加上 <code>stream=True</code> 的參數，並使用 <code>resp.iter_lines()</code> 接收串流輸出：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;http://127.0.0.1:8080/completion&quot;</span>
+<span class="n">prompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;&quot;&quot;### USER: 什麼是語言模型？</span>
+
+<span class="s2">### ASSISTANT: &quot;&quot;&quot;</span>
+
+<span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="s2">&quot;prompt&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;stream&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">True</span><span class="p">}</span>
+<span class="n">resp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span><span class="w"> </span><span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">,</span><span class="w"> </span><span class="n">stream</span><span class="o">=</span><span class="n">True</span><span class="p">)</span>
+<span class="k">for</span><span class="w"> </span><span class="n">chunk</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">resp</span><span class="o">.</span><span class="n">iter_lines</span><span class="p">():</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="n">chunk</span><span class="p">:</span>
+<span class="w">        </span><span class="k">continue</span>
+<span class="w">    </span><span class="c1"># 會有固定的 &quot;data:&quot; 前綴，需要跳掉 5 個字元</span>
+<span class="w">    </span><span class="n">content</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">chunk</span><span class="p">[</span><span class="mi">5</span><span class="p">:])[</span><span class="s2">&quot;content&quot;</span><span class="p">]</span>
+<span class="w">    </span><span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="n">content</span><span class="p">,</span><span class="w"> </span><span class="n">flush</span><span class="o">=</span><span class="n">True</span><span class="p">)</span>
+</code></pre></div>
+
+<p>可以透過 <code>stop</code> 參數來輕鬆設定模型輸出的停止點，這部份比 HF Transformers 簡單多了：</p>
+<div class="codehilite"><pre><span></span><code>params = {
+    &quot;prompt&quot;: &quot;### USER: 什麼是語言模型？\n\n### ASSISTANT: &quot;,
+    &quot;stream&quot;: True,
+    &quot;stop&quot;: [&quot;###&quot;, &quot;\n\n\n&quot;],
+}
+</code></pre></div>
+
+<p>此 Prompt Template 可以根據 <code>"###"</code> 是否出現來決定模型是否已經完成回覆。</p>
+<h3 id="tokenizer-endpoints">Tokenizer Endpoints</h3>
+<p>llama.cpp server 也有提供 tokenize/detokenize 等功能，可以用來做 Truncation 之類的操作，例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;http://127.0.0.1:8080/tokenize&quot;</span>
+<span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="s2">&quot;content&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;hello, llama.cpp!&quot;</span><span class="p">}</span>
+
+<span class="n">resp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span><span class="w"> </span><span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+<span class="n">tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="s2">&quot;tokens&quot;</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span><span class="w">  </span><span class="c1"># [22172, 29892, 11148, 3304, 29889, 8223, 29991]</span>
+</code></pre></div>
+
+<p>假設我們只要最後 3 個 Tokens 的話：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;http://127.0.0.1:8080/detokenize&quot;</span>
+<span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="s2">&quot;tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">3</span><span class="p">:]}</span>
+
+<span class="n">resp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span><span class="w"> </span><span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+<span class="n">content</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="s2">&quot;content&quot;</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w">  </span><span class="c1"># .cpp!</span>
+</code></pre></div>
+
+<p>再拿這個結果去丟 Completion API 即可，以此完成簡單的 Truncation &amp; Completion 組合操作。</p>
+<h3 id="embedding-endpoint">Embedding Endpoint</h3>
+<p>開啟 server 時可以加上 <code>--embedding</code> 參數來啟用 Embedding API，例如：</p>
+<div class="codehilite"><pre><span></span><code>./llama.cpp/build/bin/server \
+    -m vicuna-7b-v1.5.Q8_0.gguf -ngl 100 --embedding
+</code></pre></div>
+
+<p>用法也是同樣單純：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;http://127.0.0.1:8080/embedding&quot;</span>
+<span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="s2">&quot;content&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Hello, llama.cpp&quot;</span><span class="p">}</span>
+
+<span class="n">resp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span><span class="w"> </span><span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+<span class="n">embedding</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="s2">&quot;embedding&quot;</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">len</span><span class="p">(</span><span class="n">embedding</span><span class="p">))</span><span class="w">  </span><span class="c1"># 4096</span>
+</code></pre></div>
+
+<p>但這個 Embedding 功能用途筆者是感到相當困惑，過往要做 Retrieval 使用的 Embedding 通常是來自 Encoder LM，但 Decoder LM 的 Embedding 也會有一樣的效果嗎？於是筆者實驗了一下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics.pairwise</span><span class="w"> </span><span class="kn">import</span> <span class="n">cosine_similarity</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_embedding</span><span class="p">(</span><span class="n">content</span><span class="p">):</span>
+    <span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;http://127.0.0.1:8080/embedding&quot;</span>
+    <span class="n">params</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">content</span><span class="p">}</span>
+
+    <span class="n">resp</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+    <span class="n">embedding</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="kp">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="s2">&quot;embedding&quot;</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">embedding</span>
+
+
+<span class="n">value</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">&quot;Today is a good day&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;今天天氣真好&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;今日はとてもいい天気ですね&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;I want to buy a movie ticket&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;我想買電影票&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;映画のチケットを購入したいのですが&quot;</span><span class="p">,</span>
+<span class="p">]</span>
+
+<span class="n">embs</span> <span class="o">=</span> <span class="p">[</span><span class="n">get_embedding</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]</span>
+<span class="n">embs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="kp">array</span><span class="p">(</span><span class="n">embs</span><span class="p">)</span>
+
+<span class="n">res</span> <span class="o">=</span> <span class="n">cosine_similarity</span><span class="p">(</span><span class="n">embs</span><span class="p">,</span> <span class="n">embs</span><span class="p">)</span>
+<span class="n">np</span><span class="o">.</span><span class="kp">set_printoptions</span><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="p">)</span>
+</code></pre></div>
+
+<p>這裡將兩個語意不同的句子翻譯成不同語言，並將其 Embedding 拿來計算餘弦相似度，使用 <code>llama-2-7b-chat.Q8_0.gguf</code> 模型做測試的結果：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">[[1.   0.23 0.22 0.63 0.04 0.27]</span>
+<span class="w"> </span><span class="k">[0.23 1.   0.56 0.16 0.6  0.5 ]</span>
+<span class="w"> </span><span class="k">[0.22 0.56 1.   0.15 0.48 0.58]</span>
+<span class="w"> </span><span class="k">[0.63 0.16 0.15 1.   0.2  0.26]</span>
+<span class="w"> </span><span class="k">[0.04 0.6  0.48 0.2  1.   0.49]</span>
+<span class="w"> </span><span class="k">[0.27 0.5  0.58 0.26 0.49 1.  ]]</span>
+</code></pre></div>
+
+<p>同樣的輸入，使用 Universal Sentence Encoder 計算相似度：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">tensorflow_hub</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hub</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tensorflow_text</span>
+
+<span class="n">hub_url</span> <span class="o">=</span> <span class="s2">&quot;https://tfhub.dev/google/universal-sentence-encoder-multilingual/3&quot;</span>
+<span class="n">embed</span> <span class="o">=</span> <span class="n">hub</span><span class="o">.</span><span class="kp">load</span><span class="p">(</span><span class="n">hub_url</span><span class="p">)</span>
+
+<span class="n">embs</span> <span class="o">=</span> <span class="n">embed</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+<span class="n">res</span> <span class="o">=</span> <span class="n">cosine_similarity</span><span class="p">(</span><span class="n">embs</span><span class="p">,</span> <span class="n">embs</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="p">)</span>
+</code></pre></div>
+
+<p>得到的結果：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">[[ 1.    0.81  0.74  0.03  0.05 -0.02]</span>
+<span class="w"> </span><span class="k">[ 0.81  1.    0.83  0.01  0.09 -0.02]</span>
+<span class="w"> </span><span class="k">[ 0.74  0.83  1.    0.05  0.05 -0.  ]</span>
+<span class="w"> </span><span class="k">[ 0.03  0.01  0.05  1.    0.73  0.73]</span>
+<span class="w"> </span><span class="k">[ 0.05  0.09  0.05  0.73  1.    0.71]</span>
+<span class="w"> </span><span class="k">[-0.02 -0.02 -0.    0.73  0.71  1.  ]]</span>
+</code></pre></div>
+
+<p>顯然效果是差滿多的！也許 Decoder LM 的 Embedding 還有其他用途，但如果是要做 Retrieval 的話還是用 Encoder LM 比較好 🤔</p>
+<h2 id="python-binding">Python Binding</h2>
+<p><a href="https://github.com/abetlen/llama-cpp-python">llama-cpp-python</a> 是 llama.cpp 的 Python 介面，透過以下指令安裝 CUDA 版的套件：</p>
+<div class="codehilite"><pre><span></span><code>CMAKE_ARGS=&quot;-DLLAMA_CUBLAS=on&quot; pip install llama-cpp-python
+</code></pre></div>
+
+<p>以下是個簡單的 Streaming 範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">llama_cpp</span><span class="w"> </span><span class="kn">import</span> <span class="n">Llama</span>
+
+<span class="n">llm</span> <span class="o">=</span> <span class="n">Llama</span><span class="p">(</span>
+    <span class="n">model_path</span><span class="o">=</span><span class="s2">&quot;llama-2-7b-chat.Q8_0.gguf&quot;</span><span class="p">,</span>
+    <span class="n">n_gpu_layers</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+    <span class="n">verbose</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">output</span> <span class="o">=</span> <span class="n">llm</span><span class="p">(</span>
+    <span class="s2">&quot;### USER: Hello!</span><span class="se">\n\n</span><span class="s2">### ASSISTANT:&quot;</span><span class="p">,</span>
+    <span class="n">max_tokens</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
+    <span class="n">stop</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;###&quot;</span><span class="p">],</span>
+    <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="k">for</span> <span class="n">token</span> <span class="ow">in</span> <span class="n">output</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="n">token</span><span class="p">[</span><span class="s2">&quot;choices&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;text&quot;</span><span class="p">],</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+
+<p>若想要隱藏原本 llama.cpp 的訊息紀錄，將 <code>Llama</code> 初始化的 <code>verbose</code> 參數設定為 False 即可。用法原則上大同小異，詳細資訊可以參考<a href="https://llama-cpp-python.readthedocs.io/en/latest/">官方文件</a>。</p>
+<h2 id="_6">速度比較</h2>
+<p>我們來比較一下 HF Transformers 與 llama.cpp 的推論速度，在這邊附上筆者的硬體設備資訊：</p>
+<ul>
+<li>CPU: 12th Gen Intel(R) Core(TM) i7-12700K</li>
+<li>GPU: NVIDIA GeForce RTX 3090</li>
+</ul>
+<p>測量方法是給一個空 Prompt 並固定生成 128 個 Tokens，然後計算平均每個 Token 需要花多少時間生成。</p>
+<p>使用 HF Transformers 4.33.3 + BNB 0.41.1 測量的數據：</p>
+<div class="codehilite"><pre><span></span><code><span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">FP32</span><span class="o">-</span><span class="n">CPU</span><span class="w">   </span><span class="o">-</span><span class="w"> </span><span class="mf">1.4</span><span class="w"> </span><span class="n">s</span>
+<span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">FP16</span><span class="w">       </span><span class="o">-</span><span class="w"> </span><span class="mf">27</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">BNB</span><span class="w">  </span><span class="mf">8</span><span class="o">-</span><span class="n">Bit</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">66</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">BNB</span><span class="w">  </span><span class="mf">4</span><span class="o">-</span><span class="n">Bit</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">25</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="w"> </span><span class="n">GPTQ</span><span class="w"> </span><span class="mf">4</span><span class="o">-</span><span class="n">Bit</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">17</span><span class="w"> </span><span class="n">ms</span>
+</code></pre></div>
+
+<p>因為 CPU 實在太慢了，所以我只測了 16 個 Tokens 而已。觀察數據可以發現，BNB 8-Bit 是真的滿慢的，而 BNB 4-Bit 與原本 FP16 差不多，但 GPTQ 就快很多了。</p>
+<p>比較 llama.cpp 的 CPU 與 GPU 速度：</p>
+<div class="codehilite"><pre><span></span><code><span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">Q8</span><span class="w"> </span><span class="n">GPU</span><span class="w"> </span><span class="o">-</span><span class="w">  </span><span class="mf">13</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">Q8</span><span class="w"> </span><span class="n">CPU</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">218</span><span class="w"> </span><span class="n">ms</span>
+</code></pre></div>
+
+<p>GPU 雖然海放 CPU，但是 CPU 這生成速度其實也是相當快了。</p>
+<p>比較 llama.cpp 不同量化層級的速度：</p>
+<div class="codehilite"><pre><span></span><code><span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">FP16</span><span class="w"> </span><span class="mf">20</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">Q8_0</span><span class="w"> </span><span class="mf">13</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">Q4_0</span><span class="w">  </span><span class="mf">8</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">Q2_K</span><span class="w"> </span><span class="mf">10</span><span class="w"> </span><span class="n">ms</span>
+</code></pre></div>
+
+<p>有量化與 FP16 明顯有差，但有量化的版本彼此之間速度差距不大。</p>
+<p>最後比較 llama.cpp 跑不同參數量模型的速度：</p>
+<div class="codehilite"><pre><span></span><code> 7B-Q4_0  8 ms
+13B-Q4_0 13 ms
+34B-Q4_0 28 ms
+</code></pre></div>
+
+<p>小結：llama.cpp 在進行單筆推論的情況下，幾乎都比 HF Transformers 快的多。</p>
+<p>雖然 llama.cpp 單筆推論的優勢很大，但 HF Transformers 是可以做批次推論的：</p>
+<div class="codehilite"><pre><span></span><code><span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">FP16</span><span class="w"> </span><span class="n">Batch</span><span class="w"> </span><span class="n">Size</span><span class="w">  </span><span class="mf">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">27.75</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">FP16</span><span class="w"> </span><span class="n">Batch</span><span class="w"> </span><span class="n">Size</span><span class="w">  </span><span class="mf">2</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">13.49</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">FP16</span><span class="w"> </span><span class="n">Batch</span><span class="w"> </span><span class="n">Size</span><span class="w">  </span><span class="mf">4</span><span class="w"> </span><span class="o">-</span><span class="w">  </span><span class="mf">6.85</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">FP16</span><span class="w"> </span><span class="n">Batch</span><span class="w"> </span><span class="n">Size</span><span class="w"> </span><span class="mf">72</span><span class="w"> </span><span class="o">-</span><span class="w">  </span><span class="mf">1.23</span><span class="w"> </span><span class="n">ms</span>
+<span class="mf">7</span><span class="n">B</span><span class="o">-</span><span class="n">FP16</span><span class="w"> </span><span class="n">Batch</span><span class="w"> </span><span class="n">Size</span><span class="w"> </span><span class="mf">73</span><span class="w"> </span><span class="o">-</span><span class="w">      </span><span class="n">OOM</span>
+</code></pre></div>
+
+<p>若要同時進行多筆推論，HF Transformers 就贏過 llama.cpp 了。不過這是因為我們把生成長度縮的很小，所以 Batch Size 才能開到這麼大。</p>
+<p>在 Transformer Decoder LM 裡面，理論上 GPU 記憶體的消耗會跟 Batch Size 呈現線性關係，但是會跟<strong>長度呈現平方關係</strong> 。如果要們要處理長度 2048 的文本，以 7B 模型而言 Batch Size 最多只能開到 4 左右而已。然而多數的應用沒有個一兩千 Token 是很難用的，而且實際服務時，只能開個四線八線的，很容易就被灌爆了。</p>
+<h2 id="_7">結論</h2>
+<p>今天簡單介紹了 ggml 框架與熱門的 llama.cpp 專案。llama.cpp 不僅在推論速度上有相當大的優勢，其格式轉換速度、權重讀取速度與各種操作介面也都是相當優秀的。然而 llama.cpp 最大的缺點在於，目前他不能進行 Batch Inference。因此當 LLM 真的要作為服務來實際應用時，這個缺點是個相當大的障礙。</p>
+<blockquote>
+<p>最近 llama.cpp 其實有<a href="https://github.com/ggerganov/llama.cpp/pull/3228">整合 Batch Inference</a> 的機制了！但目前為止還沒有詳細的文件說明，筆者相當期待此功能完整釋出。</p>
+</blockquote>
+<p>llama.cpp 裡面還提供了相當多程式可以用，例如 <code>perplexity</code> 可以用來計算模型混淆度，甚至能用來訓練模型的 <code>train-text-from-scratch</code> 和 <code>finetune</code> 等等，可以到 <code>examples</code> 資料夾底下探索所有工具與說明。</p>
+<p>接下來介紹突破推論吞吐量瓶頸的關鍵技術 vLLM 以及他背後的 Paged Attention 技術，明天見！</p>
+<h2 id="_8">參考</h2>
+<ul>
+<li><a href="https://github.com/ggerganov/ggml">GitHub: ggml</a></li>
+<li><a href="https://github.com/ggerganov/llama.cpp">GitHub: llama.cpp</a></li>
+<li><a href="https://github.com/abetlen/llama-cpp-python">GitHub: llama-cpp-python</a></li>
+</ul>
+    </article>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 18 - Hugging Face Text Generation Inference</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-18-hugging-face-text-generation-inference">LLM Note Day 18 - Hugging Face Text Generation Inference</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10332065">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>Text Generation Inference 簡稱 TGI，是由 Hugging Face 開發的 LLM Inference 框架。其中整合了相當多推論技術，例如 <a href="https://github.com/Dao-AILab/flash-attention">Flash Attention</a>, <a href="https://github.com/vllm-project/vllm">Paged Attention</a>, Continuous Batching 以及 <a href="https://github.com/TimDettmers/bitsandbytes">BNB</a> &amp; <a href="https://arxiv.org/abs/2210.17323">GPTQ</a> Quantization 等等，加上 Hugging Face 團隊強大的開發能量與活躍的社群參與，使 TGI 成為部署 LLM Service 的最佳選擇之一。</p>
+<p>今天就來介紹 TGI 的用法吧！</p>
+<p><img alt="可愛貓貓 Day 18" src="../images/day18_img01.png" /></p>
+<h2 id="_2">架設服務</h2>
+<p>TGI 提供 Local Install 跟 Docker Image 兩種用法，但是 Local Install 要花上非常久的時間編譯與安裝，而且也很容易遇到環境配置的問題，除非要客製化停用某些套件之類的，不然一律推薦使用 Docker Image 操作。</p>
+<p>可以從官方 <a href="https://github.com/huggingface/text-generation-inference/pkgs/container/text-generation-inference">GitHub Packages</a> 查看 TGI Docker Image 有哪些版本，或者直接使用 <code>latest</code> 最新版本：</p>
+<div class="codehilite"><pre><span></span><code>docker pull ghcr.io/huggingface/text-generation-inference:latest
+</code></pre></div>
+
+<p>筆者目前使用的是 <code>sha-5ba53d4</code> 版，因為這個 Docker Image 大小約 10GB 左右，所以下載需要花一段時間。完成下載之後可以透過 <code>--help</code> 查看參數說明：</p>
+<div class="codehilite"><pre><span></span><code>docker run --rm ghcr.io/huggingface/text-generation-inference --help
+</code></pre></div>
+
+<p>我們可以先用個小模型 <a href="https://huggingface.co/facebook/opt-125m">OPT-125M</a> 簡單測試一下：</p>
+<div class="codehilite"><pre><span></span><code>docker run --gpus all --shm-size 1g \
+    -p 8080:80 -v $PWD/data:/data \
+    ghcr.io/huggingface/text-generation-inference \
+    --model-id facebook/opt-125m
+</code></pre></div>
+
+<p>等到訊息紀錄出現 <code>Connected</code> 就代表服務啟動完成，我們可以透過 <code>curl</code> 測試：</p>
+<div class="codehilite"><pre><span></span><code>curl -X POST 127.0.0.1:8080/generate \
+    -d &#39;{&quot;inputs&quot;:&quot;Hello, &quot;}&#39; \
+    -H &#39;Content-Type: application/json&#39;
+</code></pre></div>
+
+<p>得到類似以下的輸出：</p>
+<div class="codehilite"><pre><span></span><code>{&quot;generated_text&quot;:&quot; I&#39;m a new player and I&#39;m looking for a good team to play with. I&#39;m a&quot;}
+</code></pre></div>
+
+<p>TGI 會透過網路下載模型，並且把模型轉換成 <a href="https://github.com/huggingface/safetensors">Safetensors</a> 格式，然後將模型權重存在容器內部的 <code>/data</code> 路徑裡面。可以使用參數 <code>-v $PWD/data:/data</code> 將此路徑 Mapping 出來，這樣就不用每次執行的時候都要重新下載一遍模型權重。反過來說，我們也可以先將模型下載好，然後再 Mapping 進容器裡面，例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="gh">#</span> launch_tgi.sh
+
+MODEL_PATH=Models/opt-125m
+
+git clone https://huggingface.co/facebook/opt-125m $MODEL_PATH
+
+docker run --gpus all --shm-size 1g \
+    -p 8080:80 -v $PWD/$MODEL_PATH:/$MODEL_PATH \
+    ghcr.io/huggingface/text-generation-inference \
+    --model-id /$MODEL_PATH
+</code></pre></div>
+
+<h2 id="_3">基本用法</h2>
+<p>TGI 的 API 用法可以參考<a href="https://huggingface.github.io/text-generation-inference/">說明文件</a>，這裡介紹幾個比較重要的參數：</p>
+<p>將 <code>decoder_input_details</code> 和 <code>details</code> 設為 True 會回傳一些詳細資訊，例如生成 Token 總數、輸入 Prompt 的 Token 總數等等。給 <code>stop</code> 一個 List of String 可以控制輸出停止點。</p>
+<p>最特別的是 TGI 可以設定 <code>truncate</code> 參數，讓系統幫你把太長的 Prompt 截斷，例如設定為 500 的話，就會把 Prompt 前面超過 500 個 Tokens 的內容全部切除，只剩最後面 500 Tokens 當輸入。</p>
+<p>這在限制輸入長度很好用，例如做 Retrieval-Based Few-Shot Prompting 時，可以取非常多結果出來，把相似度較低的擺在前面，藉由 <code>truncate</code> 參數自然切掉相似度太低的範例，這樣就能在維持輸入長度不會超出系統限制的同時，盡可能的加上更多範例在 Few-Shot Prompt 裡面。</p>
+<p>最後透過 Python 呼叫模型生成的程式碼大致如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+
+
+<span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;http://localhost:8080/generate&quot;</span>
+<span class="n">params</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;inputs&quot;</span><span class="p">:</span> <span class="s2">&quot;This is a long prompt maybe, &quot;</span><span class="p">,</span>
+    <span class="s2">&quot;parameters&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">&quot;best_of&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+        <span class="s2">&quot;details&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="s2">&quot;return_full_text&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="s2">&quot;decoder_input_details&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="s2">&quot;truncate&quot;</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span>  <span class="c1"># 只保留最後四個 Tokens</span>
+        <span class="s2">&quot;max_new_tokens&quot;</span><span class="p">:</span> <span class="mi">128</span><span class="p">,</span>
+        <span class="s2">&quot;stop&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;.&quot;</span><span class="p">],</span>
+        <span class="s2">&quot;do_sample&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">,</span>
+        <span class="s2">&quot;top_k&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span>
+        <span class="s2">&quot;top_p&quot;</span><span class="p">:</span> <span class="mf">0.95</span><span class="p">,</span>
+    <span class="p">},</span>
+<span class="p">}</span>
+
+<span class="n">resp</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+</code></pre></div>
+
+<p>因為 <code>return_full_text</code> 被設為 True 所以回傳結果會包含 Prompt 與 Generation，雖然結果裡面看起來 Prompt 並沒有被截斷，但是仔細觀察 <code>details</code> 裡面的 <code>prefill</code> 就可以看到實際的 Prompt 其實是從 "maybe" 開始的。</p>
+<h2 id="_4">量化選項</h2>
+<p>在眾多 TGI 參數裡面，最值得注目的就是我們多了很多量化模型的選擇，透過 <code>--quantize &lt;QUANTIZE&gt;</code> 來指定要使用哪一種，目前 TGI 支援 <a href="https://github.com/mit-han-lab/llm-awq">AWQ</a>, <a href="https://github.com/NetEase-FuXi/EETQ">EETQ</a>, <a href="https://github.com/TimDettmers/bitsandbytes">BNB</a>, <a href="https://github.com/PanQiWei/AutoGPTQ">GPTQ</a> 等，以下簡單介紹這些參數選項：</p>
+<ul>
+<li><code>bitsandbytes</code> 8-Bit 量化，雖然速度偏慢，但還是支援最廣泛、穩定的選擇。</li>
+<li><code>bitsandbytes-nf4</code> 4-Bit 量化，大部分的模型都可以直接使用此選項，資料型態為 BNB-NF4，可能更符合模型權重分佈的一種資料型態。</li>
+<li><code>bitsandbytes-fp4</code> 4-Bit 量化，與 BNB-NF4 類似，但使用標準的 4-Bit 浮點數資料型態。</li>
+<li><code>gptq</code> 4-Bit 量化，需要使用做過 GPTQ Post Training 的模型，可以到 HF Hub 上搜尋，例如 <a href="https://huggingface.co/models?search=thebloke%20gptq">TheBloke 提供的 GPTQ 模型</a>。</li>
+<li><code>awq</code> 4-Bit 量化，類似 GPTQ 需要提供指定格式的模型，也可以參考 <a href="https://huggingface.co/models?search=thebloke%20awq">TheBloke 提供的 AWQ 模型</a>。</li>
+<li><code>eetq</code> 8-Bit 量化，應該可以直接用，但這個選項滿新的，感覺還有些 Bug 的樣子。雖然官方說準備棄用 BNB，但現階段來說 BNB 還是相對穩定一些。</li>
+</ul>
+<p>有了量化，我們單顯卡平民就天下無敵了！先拿個 <a href="https://huggingface.co/yentinglin/Taiwan-LLaMa-v1.0">Taiwan Llama 13B</a> 熱熱身：</p>
+<div class="codehilite"><pre><span></span><code>docker run --gpus all --shm-size 1g \
+    -p 8080:80 -v $PWD/data:/data \
+    ghcr.io/huggingface/text-generation-inference \
+    --model-id yentinglin/Taiwan-LLaMa-v1.0 \
+    --quantize bitsandbytes
+</code></pre></div>
+
+<p>順利跑起來之後，簡單拿個中文測試：</p>
+<div class="codehilite"><pre><span></span><code>curl -X POST 127.0.0.1:8080/generate \
+    -d &#39;{&quot;inputs&quot;:&quot;### USER: 嗨 ### ASSISTANT: &quot;}&#39; \
+    -H &#39;Content-Type: application/json&#39;
+<span class="gh">#</span> {&quot;generated_text&quot;:&quot;你好！我今天可以如何協助你？&quot;}
+</code></pre></div>
+
+<p>好欸，看到了我們熟悉的母語！</p>
+<p>因為 TGI 參數很多很複雜，於是筆者將常用的參數整理成一份 Python Script 放在此 <a href="https://gist.github.com/penut85420/54765b2ed8a3e2e127ffdc0caf2dcaab">GitHub Gist</a> 上方便使用，此腳本僅供參考，請以自身運行的環境與 TGI 版本為主。</p>
+<p>除了 Decoder 以外，像是 <a href="https://huggingface.co/t5-small">T5</a> 或 <a href="https://huggingface.co/facebook/m2m100_418M">M2M</a> 之類的 Encoder-Decoder 也可以用透過 TGI 來運行。但如果不是 TGI 特別支援的模型，可能會回到原本 HF Transformers 的實做。一些像是 Tensor-Parallel 或 Flash Attention 的功能就無法用到，但依然有 Continuous Batching 或 Streaming Outputs 這些功能可以用。因此若要使用 Seq2Seq 模型也是可以考慮用 TGI 來部署。</p>
+<h2 id="token">Token 數量設定</h2>
+<p>若要更精細的部署模型，與 Token 相關的參數至關重要。對於小顯卡而言，可以減少記憶體消耗，對於大顯卡而言，則能充分利用記憶體空間。最主要的三個參數如下：</p>
+<ul>
+<li><code>--max-input-length</code> 單筆最大輸入長度。</li>
+<li><code>--max-total-tokens</code> 單筆最大總長度。</li>
+<li><code>--max-batch-prefill-tokens</code> 所有 Batch 加起來的最大輸入長度。</li>
+</ul>
+<p>其中 <code>--max-batch-prefill-tokens</code> 是影響記憶體消耗最關鍵的參數，會影響整個 Prefill 階段能夠容納多少 Token 當輸入。</p>
+<blockquote>
+<p>在 Decoder-Only LM 裡面，通常會使用 Prefill 代表一開始的輸入，而 Generate 則代表後續 Autoregressive Decoding 的過程。一般而言 Transformers 會在 Prefill 階段消耗掉大量記憶體，而後續 Generate 的記憶體消耗增長速度則相對較緩。也就是說如果一次輸入一整篇長文到 LLM 裡面，可能會直接發生記憶體不足的錯誤。但如果是讓 LLM 慢慢生成一篇長文，則可以生成非常長的文章。</p>
+</blockquote>
+<p>決定這些參數值的方向大概分成<strong>輸入長度</strong> 、<strong>輸出長度</strong> 與<strong>批次大小</strong> 。在不同應用情境下，這些設定都會不太一樣。以 Llama 2 13B 為例，模型是以 4K Context Window 進行訓練的，那我們可以分配 3K 給輸入，剩下 1K 給輸出，因此得到：</p>
+<ol>
+<li><code>--max-input-length</code> 為 <code>3000</code>。</li>
+<li><code>--max-total-tokens</code> 為 <code>3000 + 1000 = 4000</code>。</li>
+</ol>
+<blockquote>
+<p>註：一般而言 Context Length 的 2K, 4K 通常是以 1024 為單位，所以 3K/1K 的分配實際上會是 <code>3 * 1024 = 3072</code> 跟 <code>1024</code> 個 Tokens。</p>
+</blockquote>
+<p>若我們預計同時推論 4 筆輸入，則可以設定參數：</p>
+<ol>
+<li><code>--max-batch-prefill-tokens</code> 為 <code>3000 * 4 = 12000</code></li>
+</ol>
+<p>預設 <code>--max-concurrent-requests</code> 為 128 筆，在這樣的設定下，如果使用者每筆輸入都是 3000 個 Tokens，那 TGI 最多只會同時推論 4 個請求，剩下請求的都會被 Queue 起來，等待任何一個生成結束之後再拿出來放進 Batch 裡面繼續生成。</p>
+<p>另外可以將 <code>--max-best-of</code> 設為 1 就好，因為我們通常只需要生成一筆結果。最後使用 <code>bitsandbytes-nf4</code> 做 4-Bit 量化，整個指令看起來會像這樣：</p>
+<div class="codehilite"><pre><span></span><code>docker run --gpus all --shm-size 1g \
+    -p 8080:80 -v $PWD/data:/data \
+    ghcr.io/huggingface/text-generation-inference:latest \
+    --model-id TheBloke/Llama-2-13B-Chat-fp16 \
+    --quantize bitsandbytes-nf4 \
+    --max-best-of 1 \
+    --max-concurrent-requests 128 \
+    --max-input-length 3000 \
+    --max-total-tokens 4000 \
+    --max-batch-prefill-tokens 12000
+</code></pre></div>
+
+<p>不過 TGI 其實是動態決定當下的 Batch Size，例如使用者每筆輸入都減為 1500 個 Tokens 的話，那 Batch Size 可能就會增加到同時推論 8 筆。因此只要在不會超出記憶體的情況下，參數 <code>--max-batch-prefill-tokens</code> 能開多大就開多大，確保服務能夠同時處理的 Batch Size 為最大，便能提昇整個生成的吞吐量。</p>
+<p>至於具體到底要調到多少才不會 OOM，那就只能慢慢測試了。筆者習慣以 2K 為單位往上遞增做測試，如果 8K 不會爆就試 10K，依此類推。</p>
+<h2 id="tgi-client">TGI Client</h2>
+<p><a href="https://pypi.org/project/text-generation/">TGI Client</a> 是用來跟 TGI Server 交流的客戶端介面，因為在 TGI 的文件沒有太多介紹，所以相當容易被人遺忘。首先透過 <code>pip</code> 安裝 <code>text-generation</code> 套件：</p>
+<div class="codehilite"><pre><span></span><code>pip install text-generation
+</code></pre></div>
+
+<p>基本使用方法如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">text_generation</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="s2">&quot;http://127.0.0.1:8080&quot;</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">600</span><span class="p">)</span>
+
+<span class="n">resp</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
+    <span class="s2">&quot;Hello&quot;</span><span class="p">,</span>
+    <span class="n">max_new_tokens</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span>
+    <span class="n">stop_sequences</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;.&quot;</span><span class="p">],</span>
+    <span class="n">do_sample</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">truncate</span><span class="o">=</span><span class="mi">2048</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">generated_text</span><span class="p">)</span>
+</code></pre></div>
+
+<p>其實就是將 <code>requests</code> 的用法做個包裝，並且幫 Response 物件定義了明確的類別，因此輸入 <code>resp.</code> 的時候，會跳出 <code>generated_text</code> 的提示，開發的時候會更方便一點。透過 TGI Client 進行串流輸出也比較方便：</p>
+<div class="codehilite"><pre><span></span><code>resp = client.generate_stream(
+    &quot;Hello&quot;,
+    max_new_tokens=16,
+    stop_sequences=[&quot;.&quot;],
+    do_sample=False,
+    truncate=2048,
+)
+
+for chunk in resp:
+    print(end=chunk.generated_text, flush=True)
+print()
+</code></pre></div>
+
+<p>更多詳細的用法，可以參考 PyPI 的<a href="https://pypi.org/project/text-generation/">介紹頁面</a>。</p>
+<h2 id="_5">速度測試</h2>
+<p>使用空 Prompt 生成 128 Tokens，來比較一下 HF Transformers, vLLM 與 TGI 的速度：</p>
+<div class="codehilite"><pre><span></span><code>HF   FP16 - 1.23 ms
+vLLM FP16 - 0.48 ms
+TGI  FP16 - 0.45 ms
+</code></pre></div>
+
+<p>TGI 的速度與 vLLM 差不多，但 TGI 的優勢在於量化支援較廣泛，因此來比較一下各種量化方式的速度：</p>
+<div class="codehilite"><pre><span></span><code>FP16       - 0.45 ms
+BNB  8-Bit - 0.64 ms
+BNB  4-Bit - 0.73 ms
+GPTQ 4-Bit - 0.80 ms
+AWQ  4-Bit - 0.55 ms
+</code></pre></div>
+
+<p>有量化的模型雖然會略慢一些，但基本上都還是比 HF Transformers 快。這裡筆者沒有測試 EETQ 因為跑起來感覺不太正常，等這個量化方式穩定一點再來測試看看。</p>
+<p>最後比較各框架單筆推論的速度：</p>
+<div class="codehilite"><pre><span></span><code>HF   FP16 - 27 ms
+ggml FP16 - 20 ms
+TGI  FP16 - 18 ms
+vLLM FP16 - 18 ms
+</code></pre></div>
+
+<p>其實只看一筆的話，大家的速度都還是差不多的。因此如果是那種放在個人電腦裡面，一人一個 LLM 的用途，ggml 的輕量化部署依然是個滿理想的選擇。</p>
+<h2 id="_6">翻譯應用</h2>
+<p>筆者曾經使用 TGI + Taiwan Llama 替人翻譯過一篇約 13000 Tokens 的英文文章，以下分享這個應用的實做。</p>
+<p>首先我先將文章存在 <code>content.txt</code> 裡面，並手動分段，約兩三行的內容就放兩個換行。因為文章內容沒有很長，所以手動分段還算可以，主要是為了確保邊界正確。但如果應用在更長的文章上，可能需要考慮一些自動尋找 Boundary 的工具協助了。</p>
+<p>接下來用 TGI 將 Taiwan Llama 架起來，使用 BNB-NF4 量化，接著撰寫以下程式碼進行翻譯：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+    <span class="c1"># 讀取文章並以 &quot;\n\n&quot; 切成多個 Chunks</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;content.txt&quot;</span><span class="p">,</span> <span class="s2">&quot;rt&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;UTF-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">fp</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n\n</span><span class="s2">&quot;</span><span class="p">)</span>
+
+    <span class="c1"># Taiwan Llama 提供的 Prompt Template</span>
+    <span class="n">template</span> <span class="o">=</span> <span class="s2">&quot;A chat between a curious user and an artificial intelligence assistant. The assistant gives helpful, detailed, and polite answers to the user&#39;s questions. USER: 請將以下句子從英文翻譯成中文: </span><span class="si">{}</span><span class="s2"> ASSISTANT:&quot;</span>
+
+    <span class="c1"># 定義每段 Chunk 的翻譯函式</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">translate</span><span class="p">(</span><span class="n">source</span><span class="p">):</span>
+        <span class="n">prompt</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="n">generate</span><span class="p">(</span><span class="n">prompt</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;Original&quot;</span><span class="p">:</span> <span class="n">source</span><span class="p">,</span> <span class="s2">&quot;Translate&quot;</span><span class="p">:</span> <span class="n">target</span><span class="p">}</span>
+
+    <span class="c1"># 最多同時發送 128 個 Requests</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
+    <span class="k">with</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span> <span class="k">as</span> <span class="n">executor</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">tqdm</span><span class="p">(</span><span class="n">total</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">),</span> <span class="n">ncols</span><span class="o">=</span><span class="mi">80</span><span class="p">)</span> <span class="k">as</span> <span class="n">progress</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">res</span> <span class="ow">in</span> <span class="n">executor</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">translate</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+                <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">res</span><span class="p">)</span>
+                <span class="n">progress</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+
+    <span class="c1"># 將結果存成 JSON 檔</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;results.json&quot;</span><span class="p">,</span> <span class="s2">&quot;wt&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;UTF-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="n">fp</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+
+
+<span class="c1"># 定義發送 HTTP Request 的函式</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">generate</span><span class="p">(</span><span class="n">prompt</span><span class="p">):</span>
+    <span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;http://localhost:8080/&quot;</span>
+
+    <span class="c1"># 參考 Taiwan Llama Demo 網頁的預設參數</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">&quot;inputs&quot;</span><span class="p">:</span> <span class="n">prompt</span><span class="p">,</span>
+        <span class="s2">&quot;parameters&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;do_sample&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+            <span class="s2">&quot;best_of&quot;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+            <span class="s2">&quot;max_new_tokens&quot;</span><span class="p">:</span> <span class="mi">1000</span><span class="p">,</span>
+            <span class="s2">&quot;stop&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;</span><span class="se">\n\n</span><span class="s2">&quot;</span><span class="p">],</span>
+            <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span>
+            <span class="s2">&quot;top_k&quot;</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span>
+            <span class="s2">&quot;top_p&quot;</span><span class="p">:</span> <span class="mf">0.90</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">}</span>
+
+    <span class="n">res</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">data</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;generated_text&quot;</span><span class="p">]</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">main</span><span class="p">()</span>
+</code></pre></div>
+
+<p>使用 RTX 3090 約四分半可以完成整份翻譯，給各位參考看看。</p>
+<h2 id="_7">結論</h2>
+<p>今天介紹了 TGI 推論框架，是許多推論服務採用的框架，他的速度與廣泛模型支援、量化技術等，使其成為無論是開發者還是研究者的首選框架。</p>
+<p>其實除了這幾天介紹的 ONNX, ggml, vLLM, TGI 以外，還有非常多的推論框架，例如 <a href="https://github.com/turboderp/exllamav2">Exllama V2</a>, <a href="https://github.com/OpenNMT/CTranslate2">CTranslate 2</a> 等等，這些推論框架都有其穩定的開發與用戶。</p>
+<p>不過這些框架的變化速度也相當快，很有可能筆者這幾天介紹的框架、參數和用法等等，隔天一個大改就全部不能用了。（好沒有技術保存價值的划水文章 Q_Q</p>
+<p>接下來會介紹 Offloading 的概念，明天見！</p>
+<h2 id="_8">參考</h2>
+<ul>
+<li><a href="https://github.com/huggingface/text-generation-inference">GitHub: Text Generation Inference</a></li>
+<li><a href="https://huggingface.co/docs/text-generation-inference/index">HF Docs: Text Generation Inference</a></li>
+<li><a href="https://huggingface.github.io/text-generation-inference/">Text Generation Inference API</a></li>
+<li><a href="https://github.com/MiuLab/Taiwan-LLaMa/issues/18">GitHub: Taiwan Llama Issue#18</a></li>
+</ul>
+    </article>
+</body>
+</html>

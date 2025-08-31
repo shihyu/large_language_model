@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 1 - 語言模型簡介</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-1-">LLM Note Day 1 - 語言模型簡介</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10314197">原文連結</a></p>
+<hr />
+<h2 id="_1">前言</h2>
+<p>語言模型在 NLP 領域裡面，長期以來一直是個倍受重視的主題。拜 ChatGPT 所賜，這半年多以來大型語言模型的相關議題迅速爆紅，其影響力相信大家都感同身受。筆者有幸在這段期間，獲得深入研究這個領域的機會，近距離親身感受 LLM 的魅力，在此與各位分享學習 Large-Scale Language Model 大型語言模型相關知識的過程。</p>
+<p><img alt="可愛貓貓 Day 1" src="../images/day01_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="_2">簡介</h2>
+<p>本篇筆記簡單介紹不同類型的語言模型，包含傳統的統計式語言模型，與後來以機器學習方法為主的神經網路模型。並嘗試實做一個 Bigram 語言模型，以三國演義的文本為資料，簡單製作一個可以模仿三國演義的文本產生器。</p>
+<h2 id="_3">何謂語言模型</h2>
+<p>語言模型基本上是一種用來描述文字分佈的統計機率，廣義來說，任何透過統計文字機率的來處理自然語言問題的方法，都可以算是一種語言模型。一個常見的應用是<strong>計算某句話出現的機率</strong> ，以語音辨識的角度來說，使用者的發音可能可以組成以下兩種句子：</p>
+<blockquote>
+<ol>
+<li>再給我兩份蔥，讓我把記憶煎成餅</li>
+<li>再給我兩分鐘，讓我把記憶結成冰
+</li>
+</ol>
+</blockquote>
+<p>語言模型可以計算這兩句話出現的機率，用來判斷哪句話更有可能是使用者實際想說的話。語言模型也有可能因為統計的資料不同，而有不同的計算結果。以上面這兩句話來說，如果統計來源是一個蔥油餅店的老闆，那有可能第一句話的機率比較高。如果統計來源是一位歌手，那有可能第二句話的機率比較高。</p>
+<p>語言模型也可以用來預測下一個字詞出現的機率，例如看見一句話「今天天氣真 ...」下一字有可能是「真好」、「真棒」、「真壞」、「真差」，這也是能透過語言模型去統計出來的。</p>
+<h2 id="_4">語言模型的種類</h2>
+<h3 id="n-gram">N-Gram 模型</h3>
+<p>N-Gram 是一種相當單純且直觀的統計模型，主要透過統計連續字詞的頻率來建立機率模型，其中 Unigram、Bigram 和 Trigram 是 N-Gram 模型常見的具體例子。</p>
+<p>Unigram 是 N-Gram 模型中最簡單的一種，將每個字詞當作一個獨立的元素。一個典型的 Unigram 模型的統計結果可能如下：</p>
+<div class="codehilite"><pre><span></span><code>{
+  &quot;今天&quot;: 0.35,
+  &quot;天氣&quot;: 0.25,
+  &quot;心情&quot;: 0.20,
+  &quot;真好&quot;: 0.15,
+  &quot;真差&quot;: 0.05,
+}
+</code></pre></div>
+
+<p>Bigram 則是將兩個連續字詞當作一個元素，描述了在給定一個字詞情況下，下一個可能出現的字詞的機率分佈。這樣不僅能捕捉字詞的分佈機率，也能捕捉語法架構。一個典型的 Bigram 模型統計結果可能如下：</p>
+<div class="codehilite"><pre><span></span><code>{
+  &quot;今天&quot;: {&quot;天氣&quot;: 0.5, &quot;心情&quot;: 0.5},
+  &quot;天氣&quot;: {&quot;真好&quot;: 0.7, &quot;真差&quot;: 0.3},
+  &quot;心情&quot;: {&quot;真好&quot;: 0.8, &quot;真差&quot;: 0.2},
+}
+</code></pre></div>
+
+<p>依此類推 Trigram 模型則是將三個連續字詞作為一個單元來分析，以獲取更豐富的文本信息。越大的 N-Gram 可以捕捉越完整的語言資訊，但伴隨而來的是更大的記憶體消耗。</p>
+<p>綜上所述，Unigram、Bigram 和 Trigram 模型是自然語言處理中用於文本分析的基本工具。透過這些模型，我們可以更準確地捕捉語言模式和結構，從而進行更精確的分析和預測。但 N-Gram 模型存在嚴重的稀疏問題與上下文捕捉能力不好等等，因此能夠實際應用的場景並不多。</p>
+<h3 id="hmm">HMM 隱藏式馬可夫模型</h3>
+<p>這類模型筆者相對不熟悉一些，基本上 HMM 會考慮一些隱藏狀態的問題，例如 Bigram 只考慮前一個詞與下一個詞之間的機率，而 HMM 可能還會考慮詞性之類的。</p>
+<h3 id="rnn">RNN 循環神經網路</h3>
+<p>RNN 開啟了語言模型踏入深度學習領域的先河，著名的 LSTM, GRU 等都是 RNN 的一種。循環神經網路的運作方式為：給定一段輸入序列，神經網路會從頭到尾一個一個看，每看過一個元素就更新一次隱藏狀態。也有 Bidirectional RNN 的變體，就是從頭看到尾之後，會再從尾看到頭。使用 RNN 的語言模型比起過往 N-Gram 與 HMM 的效果都好上不少。但 RNN 的計算成本非常高昂，平行運算不易，有訓練效率不佳的問題。</p>
+<h3 id="transformers">Transformers</h3>
+<p>2017 年 Google 在 <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a> 論文中提出 Transformers 架構進行機器翻譯的改善，從此以後 <code>Vaswani et al., 2017</code> 便深深烙印在每個 NLP 研究者的腦海裡（誤）。</p>
+<p>在 Transformers 裡非常重要的 Attention 機制，在 <a href="https://arxiv.org/abs/1409.0473">Bahdanau et al., 2014</a> 和 <a href="https://arxiv.org/abs/1508.04025">Luong et al., 2015</a> 時就已經被提出來探討過了，因此 Attention 的算法也分成 Bahdanau Attention 和 Luong Attention 兩種。關於 Transformers 的描述，會在後續章節提及。</p>
+<p>其後 2018 年來自 Google 的 Devlin 等人提出 <a href="https://arxiv.org/abs/1810.04805">BERT</a> 模型，在 NLP 領域引起了相當大的迴響，此後自然語言相關的任務皆不斷向上突破，模型大小蒸蒸日上，即便到了 OpenAI 提出的超大型語言模型 GPT-3 之後，模型的參數量還在不斷攀升。</p>
+<p><img alt="OpenAI-LLM" src="../images/day01_img02.png" /></p>
+<h2 id="bigram-lm">Bigram LM 實作</h2>
+<p>過去很長一段時間，語言模型對筆者而言都是一個很理論性質的存在。但細思其本質，實際上並沒有那麼遙不可及。於是筆者決定嘗試實做一個小型的傳統 Bigram 模型，在此之前我們需要一份文本。這裡推薦<a href="https://zh.wikisource.org/zh-hant/">維基文庫</a>或<a href="http://open-lit.com/">開放文學</a>，裡面有許多自由內容的中文文本可以使用，比較沒有版權問題。筆者這邊使用開放文學的<a href="http://open-lit.com/book.php?bid=12">三國演義</a>，完整的程式碼放在 <a href="https://colab.research.google.com/drive/1LWXJIVI2mOvj8AveEJkBrDiCZaNFrWmP?hl=en">Colab</a> 上給大家參考。</p>
+<h3 id="_5">爬取文本</h3>
+<p>透過 F12 觀察開放文學網站的運作方式，主要透過 POST 到這段網址 <code>http://open-lit.com/GETbook.php</code> 取得文本資料，並以 <code>bid</code> 代表哪本書，以 <code>id</code> 代表那本書的第幾回。簡單觀察後發現三國演義 120 回的 ID 分佈在 67 ~ 186 之間。且回傳的內容只有文本本身，對爬蟲非常友善，因此撰寫爬蟲程式如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bs4</span><span class="w"> </span><span class="kn">import</span> <span class="n">BeautifulSoup</span> <span class="k">as</span> <span class="n">BS</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span>
+
+<span class="n">corpus</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
+<span class="k">for</span> <span class="n">pid</span> <span class="ow">in</span> <span class="n">tqdm</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">67</span><span class="p">,</span> <span class="mi">186</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)):</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;bid&quot;</span><span class="p">:</span> <span class="mi">12</span><span class="p">,</span> <span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="n">pid</span><span class="p">}</span>
+    <span class="n">res</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">&quot;http://open-lit.com/GETbook.php&quot;</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">)</span>
+    <span class="n">res</span> <span class="o">=</span> <span class="n">BS</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+    <span class="n">corpus</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+</code></pre></div>
+
+<p>我們將這種純文本資料集稱呼為 Corpus 語料庫。這邊提醒一下 <code>id</code> 是 Python 的內建函式，所以盡量不要直接使用 <code>id</code> 當作變數名稱。</p>
+<h3 id="_6">統計建模</h3>
+<p>透過以下程式碼進行機率建模：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span><span class="p">,</span> <span class="n">defaultdict</span>
+
+<span class="c1"># \u3000 為全形空白</span>
+<span class="n">skip_symbols</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="se">\u3000</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="se">\r</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="se">\t</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">]</span>
+<span class="n">bigram</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="n">Counter</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">data</span> <span class="ow">in</span> <span class="n">corpus</span><span class="p">:</span>
+    <span class="c1"># 將空白字元移除</span>
+    <span class="k">for</span> <span class="n">sym</span> <span class="ow">in</span> <span class="n">skip_symbols</span><span class="p">:</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">sym</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
+
+    <span class="c1"># 以 &lt;BOS&gt; 代表文本開頭，開始統計整份文本</span>
+    <span class="n">prev_char</span> <span class="o">=</span> <span class="s2">&quot;&lt;BOS&gt;&quot;</span>
+    <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
+        <span class="n">bigram</span><span class="p">[</span><span class="n">prev_char</span><span class="p">][</span><span class="n">ch</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="n">prev_char</span> <span class="o">=</span> <span class="n">ch</span>
+
+    <span class="c1"># 以 &lt;EOS&gt; 代表文本結尾</span>
+    <span class="n">ch</span> <span class="o">=</span> <span class="s2">&quot;&lt;EOS&gt;&quot;</span>
+    <span class="n">bigram</span><span class="p">[</span><span class="n">prev_char</span><span class="p">][</span><span class="n">ch</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+</code></pre></div>
+
+<p>基本上就是在統計目前這個字，他的下一個字是什麼，又出現了幾次。常見的語言模型通常會將這種資訊換算成機率，但因為我們是 Bigram 文本生成模型，所以只需要知道下個詞的權重分佈比例即可。</p>
+<p>如果是轉換成機率的模型，容易因為浮點數除法的原因，導致每個詞的機率都是一個非常非常小的浮點數。因此，這類模型都會對機率取 Log 對數，當語言模型在進行機率相乘時，只需要將對數相加即可。</p>
+<p>我們在處理文本時，也一併將空格移除，這是因為我很確信三國演義只會出現中文字。倘若訓練的文本是中英夾雜時，必須特別注意空格的處理。我在文本裡面觀察到大量排版用的空格，於是將空格移除，來減少語言模型學到過於偏頗的機率分佈。</p>
+<h3 id="_7">文本生成</h3>
+<p>透過以下程式碼進行文本生成：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+<span class="n">generate</span> <span class="o">=</span> <span class="nb">str</span><span class="p">()</span>
+<span class="n">curr_ch</span> <span class="o">=</span> <span class="s2">&quot;&lt;BOS&gt;&quot;</span>
+<span class="k">while</span> <span class="n">curr_ch</span> <span class="o">!=</span> <span class="s2">&quot;&lt;EOS&gt;&quot;</span><span class="p">:</span>
+    <span class="n">generate</span> <span class="o">+=</span> <span class="n">curr_ch</span>
+    <span class="n">prob</span> <span class="o">=</span> <span class="n">bigram</span><span class="p">[</span><span class="n">curr_ch</span><span class="p">]</span>
+    <span class="n">elements</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">prob</span><span class="p">]</span>
+    <span class="n">weights</span> <span class="o">=</span> <span class="p">[</span><span class="n">prob</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">prob</span><span class="p">]</span>
+    <span class="n">curr_ch</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">choices</span><span class="p">(</span><span class="n">elements</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">weights</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">generate</span> <span class="o">+</span> <span class="n">curr_ch</span><span class="p">)</span>
+</code></pre></div>
+
+<p>這裡很單純的根據模型權重進行取樣，然後將文字拼接在一起，以下節錄一段生成結果：</p>
+<blockquote>
+<p><code>&lt;BOS&gt;</code>第五百姓疲乏。」問時魏皇叔季玉龍鳳雛妙算。布陣。舊抵安樂進。臣才和，關津，引五十騎將愕然歸本大功可防。若興兵三路。五路，皆曰：「如此機會稽妖，斷機密丞相爭戰，尚多有怠；又恐國將軍器，復至別宮室，受君耶？」言解酒畢，忽然後苑中，乃天下奇功，忽然人協，事。」</p>
+</blockquote>
+<p>乍看之下似乎有點樣子，反正文言文其實也看不是很懂 ((x<br />
+但其實稍微仔細看一下就會發現很多問題：</p>
+<ol>
+<li>文本的內容其實根本言之無物。</li>
+<li>上下括號經常不會成對出現。</li>
+<li>若有多試幾次就會發現，<code>&lt;BOS&gt;</code> 後面接的必定是「第」。</li>
+</ol>
+<p>在這種 Bigram 生成模型裡面，每兩個字之間的組合可能還合理，但將它們串聯在一起後，整體文本就顯得不成章法。這是因為 Bigram 模型<strong>捕捉上下文能力薄弱</strong> 的關係，僅能考慮前一個字。也因此造成了上下括號不成對的問題，因為模型根本沒有理解句法結構的能力。</p>
+<p>在 <code>&lt;BOS&gt;</code> 後面必定是「第」的問題，主要是因為我們在統計文本時，有在每個回目之前加上一個 <code>&lt;BOS&gt;</code> 標記。然而因為三國演義每個回目的文本，開頭必定是「第 XXX 回」的關係，所以在機率分佈上 <code>&lt;BOS&gt;</code> 後面必定是「第」，這顯現了語言模型在這份資料上產生了嚴重的偏見 (Bias) 而造成的重複性。</p>
+<h2 id="_8">結論</h2>
+<p>在動手實做一個簡單的 Bigram 模型實驗後，可以瞭解許多語言模型值得學習的觀點與必須考量的問題。這些觀點即使到了千億參數級的大型語言模型，依然有很大的影響。</p>
+<p>以上只是個 Bigram 模型非常基礎的概念，實際上機率模型在運作時還有很多細節需要處理，例如遇到未知詞時，需要做 Fallback 之類的。雖然 Bigram 模型的生成效果並不理想，但筆者覺得其實蠻有趣的。筆者認為這些「有趣但是沒用」的遊戲性實驗，可以激發研究者的好奇心，也是不斷推動理論進步的基石。</p>
+<p>在這次參賽的系列文裡面，筆者規劃了許多「有趣但是沒用」的小型應用，希望可以帶大家見微知著，一起從小處著手 ((雖然真相是筆者也沒有很強的機器做大型實驗 QQ</p>
+<h2 id="_9">參考</h2>
+<ul>
+<li><a href="https://w.wiki/7Tx$">Wikipedia: N-Gram</a></li>
+<li><a href="https://w.wiki/7Ty3">Wikipedia: 語言模型</a></li>
+<li><a href="https://w.wiki/7Ty5">Large Language Model</a></li>
+<li><a href="https://zh.wikisource.org/zh-hant/">維基文庫</a></li>
+<li><a href="http://open-lit.com/">開放文學</a></li>
+<li><a href="https://chat.openai.com/">ChatGPT</a> 協助校稿</li>
+</ul>
+    </article>
+</body>
+</html>

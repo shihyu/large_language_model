@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 17 - vLLM & Paged Attention</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-17-vllm-paged-attention">LLM Note Day 17 - vLLM &amp; Paged Attention</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10331673">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>vLLM 是來自 UC Berkeley 的 Woosuk Kwon 和 Zhuohan Li 所製作的推論框架，使用 Paged Attention 技術實現相當驚人的 Token 吞吐量。讓我們一同來探索這個強大框架其背後的原理與用法吧！</p>
+<p><img alt="可愛貓貓 Day 17" src="../images/day17_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="key-value-cache">Key Value Cache</h2>
+<p>首先先來講講前幾天常常提到的 KV Cache，在 Transformer Decoder LM 的 Autoregressive Decoding 裡面，每一次推論都會產生一組 KV 快取。模型必須使用這些 KV 快取來產生下一個 Token，因此會一直被保留在 GPU 記憶體裡面。</p>
+<p>然而 KV 快取非常龐大，更糟糕的是如果要做 Batch Inference，這個 KV 快取佔用的記憶體就會翻倍，導致 LLM 即便在有好的硬體設備下，也沒辦法同時進行太多個文本生成。筆者以 24GB GPU 實測 7B 模型進行 2048 Tokens 的文本生成，在 HF Transformers 底下最多只能開到 Batch Size 4 而已。</p>
+<p>因此對 LLM Service 而言，最大的瓶頸在 <strong>GPU 記憶體</strong> 。</p>
+<h2 id="paged-attention">Paged Attention</h2>
+<p>Paged Attention 這個技術發想自作業系統的分頁記憶體 (Page Memory)。這個演算法將每個序列的 KV 快取切成一個一個區塊 (Blocks)，並以此建立區塊表 (Block Table)，模型可以透過區塊表來查詢實際的 KV 快取放在哪裡。</p>
+<p><img alt="Ani1" src="../images/day17_img02.gif" /></p>
+<p>（圖源：<a href="https://vllm.ai/">vLLM</a>）</p>
+<p>這樣做的好處在於，KV 快取不再需要使用一段連續記憶體來表示，因此可以被分散的存放在裝置上。而且因為模型是透過查詢區塊表的方式來獲取 KV 快取，所以很自然的也獲得了共享記憶體的能力！記憶體的使用效率大大提昇，減少了許多記憶體的浪費。</p>
+<blockquote>
+<p>我們可以說 Paged Attention 透過查表法的方式解決記憶體瓶頸。</p>
+</blockquote>
+<p><img alt="Ani2" src="../images/day17_img03.gif" /></p>
+<p>（圖源：<a href="https://vllm.ai/">vLLM</a>）</p>
+<p>從上圖可見 Seq A 與 Seq B 的第一個 Block 共享了同一塊記憶體。因此當兩個序列的某個部份是相似或重複的時候，他們就能共享記憶體以減少消耗。</p>
+<p>官方網站提供的 GIF 動畫解釋的相當詳細，但如果跟筆者一樣腦速緩慢的朋友，可以考慮用 <a href="https://ezgif.com/split">ezgif</a> 將 GIF 分解成逐格圖片慢慢看。</p>
+<p>關於更多詳細的技術理論，可以參考<a href="https://vllm.ai/">官網</a>及<a href="https://arxiv.org/abs/2309.06180">論文</a>的說明。</p>
+<h2 id="_2">基本用法</h2>
+<p>透過 <code>pip</code> 安裝 vLLM 套件：</p>
+<div class="codehilite"><pre><span></span><code>pip install vllm
+</code></pre></div>
+
+<p>基本的 Offline Inference 用法如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">vllm</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLM</span><span class="p">,</span> <span class="n">SamplingParams</span>
+
+<span class="n">llm</span> <span class="o">=</span> <span class="n">LLM</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="s2">&quot;TheBloke/Llama-2-7b-chat-fp16&quot;</span><span class="p">)</span>
+
+<span class="n">prompts</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;Hello, &quot;</span><span class="p">,</span> <span class="s2">&quot;Hi, &quot;</span><span class="p">,</span> <span class="s2">&quot;Goodbye, &quot;</span><span class="p">]</span>
+<span class="n">sampling_params</span> <span class="o">=</span> <span class="n">SamplingParams</span><span class="p">(</span><span class="n">temperature</span><span class="o">=</span><span class="mf">0.75</span><span class="p">)</span>
+
+<span class="n">outputs</span> <span class="o">=</span> <span class="n">llm</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">prompts</span><span class="p">,</span> <span class="n">sampling_params</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">output</span> <span class="ow">in</span> <span class="n">outputs</span><span class="p">:</span>
+    <span class="n">prompt</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">prompt</span>
+    <span class="n">generate</span> <span class="o">=</span> <span class="n">output</span><span class="o">.</span><span class="n">outputs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">text</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Prompt: </span><span class="si">{</span><span class="n">prompt</span><span class="si">!r}</span><span class="s2">, Generate: </span><span class="si">{</span><span class="n">generate</span><span class="si">!r}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>程式碼相當直觀，多數的生成控制參數都放在 <a href="https://github.com/vllm-project/vllm/blob/main/vllm/sampling_params.py">SamplingParams</a> 裡面，可以參考此類別的註解說明。</p>
+<p>筆者使用 RTX 3090 簡單測試了一下速度，得到以下結果：</p>
+<div class="codehilite"><pre><span></span><code>Time Cost: 4.9694
+Processed Tokens: 9288
+1869 Tokens Per Second
+0.5350 ms Per Token
+</code></pre></div>
+
+<p>0.53 ms A_A?????</p>
+<p>筆者反覆確認了程式碼有沒有寫錯，以及對時間單位定義的認知，確認 1 秒確實是 1000 毫秒，但我還是不敢相信我的眼睛，這個速度真是快到破表！</p>
+<h2 id="llm-service">LLM Service</h2>
+<p>在 vLLM 裡面，整合了 <a href="https://www.anyscale.com/blog/continuous-batching-llm-inference">Continuous Batching</a> 的機制，前一個 Request 推論到一半時，可以中間插入一個新的 Request 一起做推論。如果有 Request 被 Queue 住，也會在任何序列完成時立刻插入。</p>
+<p><img alt="CB" src="../images/day17_img04.png" /></p>
+<p>（圖源：<a href="https://www.anyscale.com/blog/continuous-batching-llm-inference">Anyscale</a>）</p>
+<p>而這個機制被實現在 vLLM 提供的 API Server 裡面，可以透過以下指令啟用：</p>
+<div class="codehilite"><pre><span></span><code>python -m vllm.entrypoints.api_server \
+    --model TheBloke/Llama-2-7b-chat-fp16
+</code></pre></div>
+
+<p>預設會在 <code>http://localhost:8000</code> 跑一個服務，其後端使用 <a href="https://github.com/tiangolo/fastapi">FastAPI</a> 架設，因此可以到 <code>http://localhost:8000/docs</code> 底下查看說明，但目前他的說明也很簡單：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">prompt</span><span class="o">:</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">prompt</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">use</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">generation</span><span class="o">.</span>
+<span class="n">stream</span><span class="o">:</span><span class="w"> </span><span class="n">whether</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">stream</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">results</span><span class="w"> </span><span class="n">or</span><span class="w"> </span><span class="n">not</span><span class="o">.</span>
+<span class="n">other</span><span class="w"> </span><span class="n">fields</span><span class="o">:</span><span class="w"> </span><span class="n">the</span><span class="w"> </span><span class="n">sampling</span><span class="w"> </span><span class="n">parameters</span><span class="w"> </span><span class="o">(</span><span class="n">See</span><span class="w"> </span><span class="n">SamplingParams</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">details</span><span class="o">).</span>
+</code></pre></div>
+
+<p>簡單來講就是多了 <code>prompt</code> 跟 <code>stream</code> 兩個參數，剩下的去看 <code>SamplingParams</code> 的說明。我們可以透過以下程式碼進行簡單文本生成：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+
+
+<span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;http://localhost:8000/generate&quot;</span>
+<span class="n">params</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;prompt&quot;</span><span class="p">:</span> <span class="s2">&quot;Hello, &quot;</span><span class="p">}</span>
+
+<span class="n">resp</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+<span class="n">text</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">text</span><span class="p">)[</span><span class="s2">&quot;text&quot;</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+</code></pre></div>
+
+<p>也可以使用 Streaming 的方式接收模型輸出，這裡 vLLM 使用 <code>b"\0"</code> 當作 Delimiter，因此 <code>resp.iter_lines()</code> 需要加上額外的參數：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="s2">&quot;prompt&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Hello, &quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;stream&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">True</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;max_tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">256</span>
+<span class="p">}</span>
+<span class="n">resp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span><span class="w"> </span><span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">,</span><span class="w"> </span><span class="n">stream</span><span class="o">=</span><span class="n">True</span><span class="p">)</span>
+
+<span class="n">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;&quot;</span>
+<span class="k">for</span><span class="w"> </span><span class="n">chunk</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">resp</span><span class="o">.</span><span class="n">iter_lines</span><span class="p">(</span><span class="n">delimiter</span><span class="o">=</span><span class="sa">b</span><span class="s2">&quot;</span><span class="se">\0</span><span class="s2">&quot;</span><span class="p">):</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="n">chunk</span><span class="p">:</span>
+<span class="w">        </span><span class="k">continue</span>
+<span class="w">    </span><span class="n">text</span><span class="p">:</span><span class="w"> </span><span class="nb">str</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">chunk</span><span class="p">)[</span><span class="s2">&quot;text&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+
+<span class="w">    </span><span class="c1"># 已經顯示過的字串不用再顯示一次</span>
+<span class="w">    </span><span class="n">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">prev</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="p">)</span>
+<span class="w">    </span><span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="n">text</span><span class="p">,</span><span class="w"> </span><span class="n">flush</span><span class="o">=</span><span class="n">True</span><span class="p">)</span>
+<span class="w">    </span><span class="n">prev</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">text</span>
+
+<span class="nb">print</span><span class="p">()</span>
+</code></pre></div>
+
+<p>vLLM 決定輸出停止點的方法也相當簡單，只需要指定 <code>stop</code> 列表即可。最後加上一些取樣參數，完整的程式碼大致如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">prompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;&quot;&quot;### USER: 什麼是語言模型？</span>
+
+<span class="s2">### ASSISTANT: &quot;&quot;&quot;</span>
+
+<span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="s2">&quot;prompt&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;stream&quot;</span><span class="p">:</span><span class="w"> </span><span class="n">True</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;max_tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">2048</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;stop&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;###&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;</span><span class="se">\n\n\n</span><span class="s2">&quot;</span><span class="p">],</span>
+<span class="w">    </span><span class="s2">&quot;temperature&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.75</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;top_k&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">50</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">&quot;top_p&quot;</span><span class="p">:</span><span class="w"> </span><span class="mf">0.95</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="n">resp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span><span class="w"> </span><span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">,</span><span class="w"> </span><span class="n">stream</span><span class="o">=</span><span class="n">True</span><span class="p">)</span>
+
+<span class="n">prev</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;&quot;</span>
+<span class="k">for</span><span class="w"> </span><span class="n">chunk</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">resp</span><span class="o">.</span><span class="n">iter_lines</span><span class="p">(</span><span class="n">delimiter</span><span class="o">=</span><span class="sa">b</span><span class="s2">&quot;</span><span class="se">\0</span><span class="s2">&quot;</span><span class="p">):</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="n">chunk</span><span class="p">:</span>
+<span class="w">        </span><span class="k">continue</span>
+
+<span class="w">    </span><span class="n">text</span><span class="p">:</span><span class="w"> </span><span class="nb">str</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">chunk</span><span class="p">)[</span><span class="s2">&quot;text&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+<span class="w">    </span><span class="n">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">prev</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="p">)</span>
+<span class="w">    </span><span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="n">text</span><span class="p">,</span><span class="w"> </span><span class="n">flush</span><span class="o">=</span><span class="n">True</span><span class="p">)</span>
+<span class="w">    </span><span class="n">prev</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">text</span>
+
+<span class="nb">print</span><span class="p">()</span>
+</code></pre></div>
+
+<h2 id="_3">壓力測試</h2>
+<p>我們可以用 Multithreading 的方式對 LLM Service 做壓力測試。首先筆者準備了幾份論文原文放在 <code>data</code> 資料夾底下，並切成固定大小的區塊，然後同時發 Requests 出去：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">transformers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LlamaTokenizerFast</span> <span class="k">as</span> <span class="n">TkCls</span>
+
+<span class="c1"># 讀取所有文本資料</span>
+<span class="n">txt</span> <span class="o">=</span> <span class="nb">str</span><span class="p">()</span>
+<span class="k">for</span> <span class="n">dir_path</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">file_list</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="s2">&quot;data&quot;</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">file_name</span> <span class="ow">in</span> <span class="n">file_list</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">file_name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.tex&quot;</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">full_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">dir_path</span><span class="p">,</span> <span class="n">file_name</span><span class="p">)</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">full_path</span><span class="p">,</span> <span class="s2">&quot;rt&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;UTF-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+            <span class="n">txt</span> <span class="o">+=</span> <span class="n">fp</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+
+<span class="c1"># 計算 Tokens 數並切成區塊</span>
+<span class="n">tk_path</span> <span class="o">=</span> <span class="s2">&quot;TheBloke/Llama-2-7b-chat-fp16&quot;</span>
+<span class="n">tk</span><span class="p">:</span> <span class="n">TkCls</span> <span class="o">=</span> <span class="n">TkCls</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="n">tk_path</span><span class="p">)</span>
+
+<span class="n">tokens</span> <span class="o">=</span> <span class="n">tk</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">txt</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">))</span>
+
+<span class="c1"># 每個 Chunk 長度 512</span>
+<span class="c1"># Slide Window 長度 256</span>
+<span class="n">n</span><span class="p">,</span> <span class="n">m</span> <span class="o">=</span> <span class="mi">512</span><span class="p">,</span> <span class="mi">256</span>
+<span class="n">prompts</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span> <span class="o">-</span> <span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">tk</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">tokens</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="n">n</span><span class="p">])</span>
+    <span class="n">prompts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+
+<span class="c1"># 隨機取 128 個 Chunks</span>
+<span class="n">random</span><span class="o">.</span><span class="n">shuffle</span><span class="p">(</span><span class="n">prompts</span><span class="p">)</span>
+<span class="n">prompts</span> <span class="o">=</span> <span class="n">prompts</span><span class="p">[:</span><span class="mi">128</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">prompts</span><span class="p">))</span>
+
+<span class="n">url</span> <span class="o">=</span> <span class="s2">&quot;http://localhost:8000/generate&quot;</span>
+
+
+<span class="c1"># 定義呼叫 API 的函式</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="n">args</span><span class="p">):</span>
+    <span class="n">prompt_id</span><span class="p">,</span> <span class="n">prompt</span> <span class="o">=</span> <span class="n">args</span>
+
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Prompt </span><span class="si">{</span><span class="n">prompt_id</span><span class="si">}</span><span class="s2"> Begin&quot;</span><span class="p">)</span>
+
+    <span class="n">params</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">&quot;prompt&quot;</span><span class="p">:</span> <span class="n">prompt</span><span class="p">,</span>
+        <span class="s2">&quot;max_tokens&quot;</span><span class="p">:</span> <span class="n">n</span><span class="p">,</span>
+        <span class="s2">&quot;ignore_eos&quot;</span><span class="p">:</span> <span class="kc">True</span>
+    <span class="p">}</span>
+
+    <span class="n">delta</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+    <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">params</span><span class="p">)</span>
+    <span class="n">delta</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">delta</span>
+
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Thread </span><span class="si">{</span><span class="n">prompt_id</span><span class="si">}</span><span class="s2"> Done, Time Cost </span><span class="si">{</span><span class="n">delta</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="c1"># 使用 16 個 Threads 執行</span>
+<span class="n">delta</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+<span class="k">with</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span> <span class="k">as</span> <span class="n">executor</span><span class="p">:</span>
+    <span class="n">executor</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">process</span><span class="p">,</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">prompts</span><span class="p">))</span>
+<span class="n">delta</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">delta</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Total Time Cost: </span><span class="si">{</span><span class="n">delta</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>可以嘗試去調整裡面的一些數值，感受一下 vLLM 處理速度的差異。因為透過 API 呼叫會包含一些網路傳輸延遲，因此速度大多會比 Offline Inference 還要慢。但是真實的使用情境通常也是透過網路呼叫，因此測出來的速度會更貼近實際情況。</p>
+<h2 id="_4">速度測試</h2>
+<p>我們昨天測試 HF Transformers 同時做 72 筆推論，平均每個 Token 花費 1.23 毫秒，在這裡使用相同的方式測量一下 vLLM 的速度：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">vllm</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLM</span><span class="p">,</span> <span class="n">SamplingParams</span>
+
+<span class="n">llm</span> <span class="o">=</span> <span class="n">LLM</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="s2">&quot;Models/Llama-2-7b-chat-fp16&quot;</span><span class="p">)</span>
+
+<span class="n">prompts</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;&quot;</span><span class="p">]</span> <span class="o">*</span> <span class="mi">72</span>  <span class="c1"># 同時推論 72 筆</span>
+<span class="n">sampling_params</span> <span class="o">=</span> <span class="n">SamplingParams</span><span class="p">(</span><span class="n">ignore_eos</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_tokens</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span>
+
+<span class="n">delta</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+<span class="n">outputs</span> <span class="o">=</span> <span class="n">llm</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="n">prompts</span><span class="p">,</span> <span class="n">sampling_params</span><span class="p">)</span>
+<span class="n">delta</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">delta</span>
+
+<span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="o">.</span><span class="n">prompt_token_ids</span><span class="p">)</span> <span class="k">for</span> <span class="n">out</span> <span class="ow">in</span> <span class="n">outputs</span><span class="p">])</span>
+<span class="n">total</span> <span class="o">+=</span> <span class="nb">sum</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="o">.</span><span class="n">outputs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">token_ids</span><span class="p">)</span> <span class="k">for</span> <span class="n">out</span> <span class="ow">in</span> <span class="n">outputs</span><span class="p">])</span>
+
+<span class="n">tps</span> <span class="o">=</span> <span class="n">total</span> <span class="o">/</span> <span class="n">delta</span>
+<span class="n">spt</span> <span class="o">=</span> <span class="n">delta</span> <span class="o">/</span> <span class="n">total</span> <span class="o">*</span> <span class="mi">1000</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Time Cost: </span><span class="si">{</span><span class="n">delta</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Processed Tokens: </span><span class="si">{</span><span class="n">total</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">tps</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> Tokens Per Second&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">spt</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> ms Per Token&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>最後結果如前面所述，平均每個 Token 花費 0.53 毫秒。但昨天 HF Transformers 測到 73 筆推論就會 OOM 了，現在我們來測試看看 vLLM 跑 144 筆如何：</p>
+<div class="codehilite"><pre><span></span><code>Time Cost: 8.9559
+Processed Tokens: 18576
+2074 Tokens Per Second
+0.4821 ms Per Token
+</code></pre></div>
+
+<p>wow 真是快的跟子彈列車一樣，不僅沒有 OOM 還變得更快了！</p>
+<p>我們可以回頭測試一下如果只推論一個 Sample 的話，與其他框架的比較：</p>
+<div class="codehilite"><pre><span></span><code>HF   FP16 - 27 ms
+ggml FP16 - 20 ms
+vLLM FP16 - 18 ms
+</code></pre></div>
+
+<p>以單筆推論來說，與 llama.cpp 在伯仲之間，但 vLLM 的優勢就在於能夠同時推論。</p>
+<p>接著比較一下長序列生成的速度：</p>
+<div class="codehilite"><pre><span></span><code>HF   4 <span class="gs">* 2048 - 8.24 ms</span>
+<span class="gs">vLLM 4 *</span> 2048 - 5.63 ms
+vLLM 8 <span class="gs">* 2048 - 3.07 ms</span>
+<span class="gs">vLLM 4 *</span> 4096 - 6.67 ms
+vLLM 8 * 4096 - 5.45 ms
+</code></pre></div>
+
+<p>當生成長度變長之後，速度明顯慢了很多，但是依然快速而且沒有 OOM。</p>
+<h2 id="_5">結論</h2>
+<p>最大的硬傷是對量化的支援還不是很廣泛，目前只支援 <a href="https://github.com/mit-han-lab/llm-awq">AWQ</a> 量化，多數情況我們都只能以 FP16 進行推論，因此單張 24GB 顯卡完全無法操作 13B 參數量以上的模型。雖然量化需求已經被開發團隊納入 Roadmap 裡面，但是這 <a href="https://github.com/vllm-project/vllm/issues/214">Issue</a> 從六月底高懸到現在都還沒完成 🥲</p>
+<blockquote>
+<p>但如果你有多顯卡，那 vLLM 鐵定是個超棒的選擇！請參考<a href="https://vllm.readthedocs.io/en/latest/serving/distributed_serving.html">分散式推論</a>的文件。</p>
+</blockquote>
+<p>使用 FP16 部署模型的成本實在太高了！雖然 vLLM 的 Token 吞吐量實在高的驚人，但是 No Quantization No Life，想要部署大一點的模型勢必需要更多顯卡，或者尋求其他框架。這時，又是那張神秘笑臉出手了！來自 Hugging Face 團隊開發的 Text Generation Inference 套件，支援既有的量化技術，並率先整合了 Paged Attention 機制，拯救了大眾蒼生的 GPU 記憶體與荷包 💸</p>
+<p>明天就來介紹 TGI 吧！</p>
+<h2 id="_6">參考</h2>
+<ul>
+<li><a href="https://vllm.ai/">vLLM</a></li>
+<li><a href="https://vllm.readthedocs.io/en/latest/">vLLM Docs</a></li>
+<li><a href="https://github.com/vllm-project/vllm">GitHub: vLLM</a></li>
+<li><a href="https://arxiv.org/abs/2309.06180">arXiv Paper: vLLM</a></li>
+<li><a href="https://github.com/huggingface/text-generation-inference/blob/main/docs/source/conceptual/paged_attention.md">GitHub: TGI Paged Attention</a></li>
+<li><a href="https://www.anyscale.com/blog/continuous-batching-llm-inference">Anyscale: Continuous Batching LLM Inference</a></li>
+</ul>
+    </article>
+</body>
+</html>

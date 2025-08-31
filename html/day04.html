@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Note Day 4 - OpenAI API</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        article {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2, h3 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 20px auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            background: #f1f1f1;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre code {
+            background: none;
+            padding: 0;
+        }
+        blockquote {
+            border-left: 4px solid #3498db;
+            margin: 20px 0;
+            padding-left: 20px;
+            color: #666;
+            font-style: italic;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e1e4e8;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+<body>
+    <article>
+        <h1 id="llm-note-day-4-openai-api">LLM Note Day 4 - OpenAI API</h1>
+<p><a href="https://ithelp.ithome.com.tw/articles/10322712">原文連結</a></p>
+<hr />
+<h2 id="_1">簡介</h2>
+<p>除了 ChatGPT 網頁介面以外，還能透過 OpenAI API 調用 ChatGPT 的功能，讓我們能夠在自己的開發應用裡面借助 ChatGPT 的力量。以下介紹 ChatGPT 的各種使用眉角。</p>
+<p><img alt="可愛貓貓 Day 4" src="../images/day04_img01.png" /></p>
+<p>(Powered By <a href="https://designer.microsoft.com/">Microsoft Designer</a>)</p>
+<h2 id="token">Token</h2>
+<p>在開始介紹 ChatGPT API 之前，必須先介紹 Token 這個概念。在 NLP 領域裡面 Token 是切割文本的最小單位，有些中文翻譯成「詞元」。可以想像是字或詞的概念，而在 BPE (Byte Pair Encoding) Tokenizer 底下，通常會切的更細一點。</p>
+<p>一句話會如何被分詞 (Tokenize) 取決於分詞器 (Tokenizer) 如何被訓練，並不一定是依照空格或字元邊界切開。例如在處理單字 "photography" 時，可能會被拆成 "photo" 和 "graphy" 兩個 Subwords，因此它會佔用兩個 Tokens。</p>
+<p>在 UTF-8 裡面中日韓表意文字 (CJK Characters) 通常由 3 個 Bytes 所組成。因為中日韓的文字相當多，通常不會全部包含在 BPE Tokenizer 的 Vocabulary 裡面，因此經常需要將沒見過的 UTF-8 字元 Fallback 拆解成 Byte 來表示。</p>
+<p>一般情況下，中文（或中日韓文字）消耗的 Token 用量會比英文多的多，因為中文通常要花費比較多 Byte 來表示一個同義的英文單字。例如在英文中 "apple" 通常只需要 1 個 Token 來表示，而蘋果則可能需要 4 ~ 6 個 Tokens 來表示。</p>
+<h3 id="tiktoken">Tiktoken</h3>
+<p><a href="https://github.com/openai/tiktoken">Tiktoken</a> 是 OpenAI 的 Tokenizer 套件，這名稱估計是來致敬 TikTok 抖音的，同樣也是使用 BPE Tokenizer。在操作 ChatGPT API 的過程，我們需要透過 OpenAI 官方的 Tokenizer 來精準控制 Token 用量，避免超出模型的輸入長度，或者預防使用者任意輸入過長的句子。以下是一個使用範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">tiktoken</span>
+
+<span class="n">tk</span> <span class="o">=</span> <span class="n">tiktoken</span><span class="o">.</span><span class="n">encoding_for_model</span><span class="p">(</span><span class="s2">&quot;gpt-3.5-turbo&quot;</span><span class="p">)</span>
+
+<span class="n">token_ids</span> <span class="o">=</span> <span class="n">tk</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">&quot;今天太陽很大&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">token_ids</span><span class="p">))</span>  <span class="c1"># 輸出 9</span>
+
+<span class="n">token_ids</span> <span class="o">=</span> <span class="n">tk</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">&quot;The sun is very bright today&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">token_ids</span><span class="p">))</span>  <span class="c1"># 輸出 6</span>
+</code></pre></div>
+
+<p>可以看到，雖然是 6 個中文字，卻用了 9 個 Tokens。若我們將這句話翻譯成英文 "The sun is very bright today" 並計算 Token 數量，會發現只需要 6 個 Tokens。我們進一步來探討 Tokenizer 都把這些字詞切成什麼樣子：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">for</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">tokenizer</span><span class="p">.</span><span class="n">encode</span><span class="p">(</span><span class="ss">&quot;photography攝影&quot;</span><span class="p">)</span><span class="err">:</span>
+<span class="w">    </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tokenizer</span><span class="p">.</span><span class="n">decode_bytes</span><span class="p">(</span><span class="o">[</span><span class="n">token</span><span class="o">]</span><span class="p">)</span>
+<span class="w">    </span><span class="k">print</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+
+<span class="err">#</span><span class="w"> </span><span class="k">Output</span><span class="err">:</span><span class="w"> </span><span class="n">b</span><span class="s1">&#39;phot&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="s1">&#39;ography&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="s1">&#39;\xe6\x94&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="s1">&#39;\x9d&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="s1">&#39;\xe5\xbd\xb1&#39;</span>
+</code></pre></div>
+
+<p>觀察此輸出，我們可以看到：</p>
+<ol>
+<li>"photography" 被拆成了 "phot" 與 "ography" 兩個 Subwords。</li>
+<li>「攝」這個字則被拆解成 <code>\xe6\x94</code> 與 <code>\x9d</code> 兩組 Byte 的組合。</li>
+<li>「影」被完整保留為 <code>\xe5\xbd\xb1</code> 的編碼。</li>
+</ol>
+<p>photography 直覺上可能會認為應該被切成 "photo" 與 "graphy"，但這就是 BPE Tokenizer 訓練階段自己統計出來的結果，切成 "phot" 與 "ography" 可能更貼近訓練語料的分佈。</p>
+<p>在 BPE Tokenizer 的訓練過程中，為了減少字典大小，部分不常見的 UTF-8 字元會被拆解成 Bytes。這類做法的好處是，在某個程度上避免了中文斷詞錯誤引起的問題。中文斷詞在傳統 NLP 上真的非常令人困擾。這樣的分詞法很大程度的降低這個問題，也具有處理未知詞的能力，然而代價是更龐大的參數量與更難收斂的模型。因此，一些以中文為主的語言模型，可能會考慮擴大其字典，納入更多中文字，這樣可以減少中文 Token 的使用量。</p>
+<p>透過 Tiktoken 套件，我們也能比較一下 GPT-3.5 與 GPT-4 Tokenizer 的差異：</p>
+<div class="codehilite"><pre><span></span><code>tk1 = tiktoken.encoding_for_model(&quot;gpt-3.5-turbo&quot;)
+tk2 = tiktoken.encoding_for_model(&quot;gpt-4&quot;)
+print(tk1, tk2)
+</code></pre></div>
+
+<p>將這兩個 Tokenizer 印出來，會發現他們都是 <code>&lt;Encoding 'cl100k_base'&gt;</code>，原來是因為這兩個模型根本使用相同的 Tokenizer，而這個 Tokenizer 的名稱是 <code>cl100k_base</code>。因此這部份與 <code>tiktoken.get_encoding("cl100k_base")</code> 的操作是等價的，詳細的 Tokenizer 名稱可以參考<a href="https://github.com/openai/openai-cookbook/blob/main/examples/How_to_count_tokens_with_tiktoken.ipynb">官方範例</a>：</p>
+<table>
+<thead>
+<tr>
+<th>Encoding Name</th>
+<th>OpenAI Models</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cl100k_base</code></td>
+<td><code>gpt-4</code>, <code>gpt-3.5-turbo</code>, <code>text-embedding-ada-002</code></td>
+</tr>
+<tr>
+<td><code>p50k_base</code></td>
+<td>Codex models, <code>text-davinci-002</code>, <code>text-davinci-003</code></td>
+</tr>
+<tr>
+<td><code>r50k_base</code> (or <code>gpt2</code>)</td>
+<td>GPT-3 models like <code>davinci</code></td>
+</tr>
+</tbody>
+</table>
+<p>若要相當精準的考慮 Chat Format 對 Token 數量的影響，可以參考官方的 <a href="https://github.com/openai/openai-cookbook/blob/main/examples/How_to_format_inputs_to_ChatGPT_models.ipynb">ChatGPT Prompt</a> 格式範例。其關鍵在於每次 ChatGPT 回覆都會增加 <code>&lt;|start|&gt;assistant&lt;|message|&gt;</code> 這三個固定前綴 Tokens，因此 Token 消耗量需要額外 +3 上去。</p>
+<h3 id="pricing">Pricing</h3>
+<p>為什麼這個 Token 這麼重要呢，除了對模型效能的影響以外，對我們開發者的荷包也有很大的影響 💸</p>
+<p>ChatGPT API 本身的計價方式，就是以 Token 數量計價的。詳細的計價方式，請參考<a href="https://openai.com/pricing">官方網站</a>，我們這邊以 GPT-3.5 Turbo 的價格為例：</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4K Context</td>
+<td>$0.0015/1K Tokens</td>
+<td>$0.002/1K Tokens</td>
+</tr>
+<tr>
+<td>16K Context</td>
+<td>$0.0030/1K Tokens</td>
+<td>$0.004/1K Tokens</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>註：此價格為 2023 年 9 月份的價格，價格經常變動，請以官方網站為準。</p>
+</blockquote>
+<p>4K 與 16K 分別代表不同長度上限的模型種類，長度上限越高，收費越貴。而收費方式也區分為輸入與輸出兩種。其中 4K 的 Input 為 $0.0015/1K Tokens，也就是說每輸入 1000 個 Tokens 就要收費 0.0015 鎂，約新台幣 0.04 ~ 0.05 塊錢。假設每個中文字平均佔用 2 ~ 3 個 Tokens，那 1000 個 Tokens 約莫是 300 ~ 500 個中文字左右。這是 Input 的情況，在 Output 這邊又稍微貴一些。</p>
+<p>這個價格到底算不算便宜呢？筆者手邊有個小應用，日均 150 個 Requests 左右，每個 Requests 約需消耗 1000 個 Tokens 左右，月結帳單約落在 7 至 9 鎂之間。對我這種小型開發者而言，月均成本不到新台幣 300 元，是相當小的一筆開銷，只需要一點簡單的營利手段就很容易打平甚至獲利。</p>
+<p>這邊要特別注意：使用 <strong>GPT-3</strong> 跟 <strong>GPT-3.5</strong> 的價格差距是很大的！GPT-3 的價格是 $0.02/1K Tokens，足足是 GPT-3.5 的十倍有餘！根據<a href="https://platform.openai.com/docs/deprecations/instructgpt-models">官方所述</a> GPT-3 已經是即將被棄用的模型，其效果與 GPT-3.5 差距是很大的。但有些比較早期的專案還是在使用 GPT-3 (<code>text-davinci-003</code>)，因此在套用別人的專案時，要格外注意這點。</p>
+<blockquote>
+<p>根據<a href="https://platform.openai.com/docs/deprecations/2023-07-06-gpt-and-embeddings">官方文件</a>所述，建議使用 <code>gpt-3.5-turbo-instruct</code> 取代 Completions API 的 <code>text-davinci-003</code> 模型。</p>
+</blockquote>
+<h2 id="chatgpt-api">ChatGPT API</h2>
+<p>在使用 API 之前，需要先註冊帳號並取得 API 金鑰。如果是新張號的話，前三個月有 5 鎂的免費額度可以用。但如果你的帳號已經辦一陣子了，那就需要綁信用卡花點小錢才能用了。</p>
+<p>使用 API 時，建議多多參考<a href="https://platform.openai.com/docs/api-reference/introduction">官方文件</a>。筆者主要使用 Python 開發，因此需要安裝 Python 版的 OpenAI API 套件：</p>
+<div class="codehilite"><pre><span></span><code>pip install openai
+</code></pre></div>
+
+<h3 id="_2">認證</h3>
+<p>可以透過以下方式進行認證：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key</span> <span class="o">=</span> <span class="s2">&quot;sk-...xxxx&quot;</span>
+</code></pre></div>
+
+<p>但是在程式碼裡面寫死 API Key 顯然不是個好選擇，替代方案除了常用的環境變數以外，也可以將 API Key 存在檔案裡面，並指定 API Key 的路徑：</p>
+<div class="codehilite"><pre><span></span><code>openai.api_key_path = &quot;API.Key&quot;
+</code></pre></div>
+
+<p>另外，如果你是有加入公司組織之類的，記得要設定 Organization 資訊：</p>
+<div class="codehilite"><pre><span></span><code>openai.organization = &quot;org-...xxxx&quot;
+</code></pre></div>
+
+<p>不然帳單就不是報公帳，而是算在你頭上囉～</p>
+<h3 id="non-streaming">基礎用法 Non-Streaming</h3>
+<p>完成認證後，我們就可以開始串接 ChatGPT API 了！以下是個基本範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key_path</span> <span class="o">=</span> <span class="s2">&quot;API.Key&quot;</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">ChatCompletion</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-3.5-turbo&quot;</span><span class="p">,</span>
+    <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;請使用繁體中文回答。&quot;</span><span class="p">},</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;你好啊！&quot;</span><span class="p">},</span>
+    <span class="p">],</span>
+<span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="p">[</span><span class="s2">&quot;choices&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;message&quot;</span><span class="p">][</span><span class="s2">&quot;content&quot;</span><span class="p">])</span>
+<span class="c1"># 輸出結果：你好！有什麼我可以幫助你的嗎？</span>
+</code></pre></div>
+
+<p>透過 <code>model</code> 參數指定要用哪個模型，除了 <code>gpt-3.5-turbo</code> 以外，還有 <code>gpt-4</code> 以及各自不同的長度和日期版本，例如 <code>gpt-4-32k-0613</code> 就代表是輸入長度支援到 32K 且釋出日期為 6 月 13 號的 GPT-4 模型。模型代號經常有變動，請以<a href="https://platform.openai.com/docs/models">官方網站</a>宣布的為主。</p>
+<p>要傳送給模型處理的訊息透過 <code>messages</code> 參數傳遞，這個參數接收一個陣列，陣列裡面每個元素代表每個回合的對話內容。在對話內容裡面可以設定 <code>role</code> 來代表該訊息的角色，主要有 <code>system</code>, <code>user</code>, <code>assistant</code> 三種角色。其中 <code>system</code> 就是昨天提到的 System Prompt 概念，而 <code>user</code> 與 <code>assistant</code> 分別代表使用者的輸入與模型的輸出。</p>
+<p>我們可以透過一些額外的參數來控制生成的結果，例如 <code>max_tokens</code> 可以設定最多輸出幾個 Tokens，參數 <code>stop</code> 可以設定模型輸出遇到什麼字串需要停下來。此外還有 <code>temperature</code>, <code>top_p</code> 和各種 Penalty 等取樣參數，這在未來會詳細談到。</p>
+<h3 id="streaming">串流用法 Streaming</h3>
+<p>加上參數 <code>stream=True</code> 即可用串流的方式接收輸出，而 <code>response</code> 也會因此變成一個 Generator 物件：</p>
+<div class="codehilite"><pre><span></span><code><span class="nx">response</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nx">openai</span><span class="p">.</span><span class="nx">ChatCompletion</span><span class="p">.</span><span class="nx">create</span><span class="p">(</span>
+<span class="w">    </span><span class="nx">model</span><span class="p">=</span><span class="s">&quot;gpt-3.5-turbo&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">messages</span><span class="p">=[</span>
+<span class="w">        </span><span class="p">{</span><span class="s">&quot;role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;system&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;content&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;請使用繁體中文回答。&quot;</span><span class="p">},</span>
+<span class="w">        </span><span class="p">{</span><span class="s">&quot;role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;user&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;content&quot;</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;你好啊！&quot;</span><span class="p">},</span>
+<span class="w">    </span><span class="p">],</span>
+<span class="w">    </span><span class="nx">stream</span><span class="p">=</span><span class="nx">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="k">for</span><span class="w"> </span><span class="nx">resp</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="nx">response</span><span class="p">:</span>
+<span class="w">    </span><span class="nx">try</span><span class="p">:</span>
+<span class="w">        </span><span class="nx">print</span><span class="p">(</span><span class="nx">end</span><span class="p">=</span><span class="nx">resp</span><span class="p">[</span><span class="s">&quot;choices&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s">&quot;delta&quot;</span><span class="p">][</span><span class="s">&quot;content&quot;</span><span class="p">],</span><span class="w"> </span><span class="nx">flush</span><span class="p">=</span><span class="nx">True</span><span class="p">)</span>
+<span class="w">    </span><span class="nx">except</span><span class="p">:</span>
+<span class="w">        </span><span class="nx">pass</span>
+<span class="nx">print</span><span class="p">()</span>
+</code></pre></div>
+
+<p>這樣就會看到模型輸出一個字一個字的跑出來啦！用 Streaming 的方式顯示輸出，比較能感受到模型跟連線都還「活著」的感覺。最終要不要使用 Streaming 輸出，取決於應用層是否需要將輸出顯示給使用者看。如果使用者會直接接觸到這些輸出，那有 Streaming 會讓使用者比較感受的到回饋。如果單純只是應用端的邏輯處理，那只需要使用 Non-Streaming 即可。</p>
+<p>OpenAI 回傳的格式其實涵蓋的資訊蠻多的，而 <code>delta/content</code> 這個位置不一定每次都有。筆者嘗試了多種方法避免 try-except 的語法，研究到最後的心得是：用 try-except 最快 QQ</p>
+<h3 id="cli-chat-demo">CLI Chat Demo</h3>
+<p>我們可以將使用者輸入與模型輸出不斷加到 <code>messages</code> 裡面來達到多輪對話的效果。但如果訊息太長或者要做成本控制，我們就需要結合 Tiktoken 套件來截斷輸入。在截斷的過程記得保留系統提示，並且從最舊的訊息開始截斷。基於這個邏輯，我們可以製作一個簡單的文字聊天介面，完整程式碼如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tiktoken</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key_path</span> <span class="o">=</span> <span class="s2">&quot;API.Key&quot;</span>
+<span class="n">tk</span> <span class="o">=</span> <span class="n">tiktoken</span><span class="o">.</span><span class="n">encoding_for_model</span><span class="p">(</span><span class="s2">&quot;gpt-3.5-turbo&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">truncate</span><span class="p">(</span><span class="n">messages</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">300</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    我們從訊息的尾端往前拜訪，不斷累加總 Token 數</span>
+<span class="sd">    直到總 Token 數超過限制，最後將 System Prompt 加回訊息裡面</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">new_messages</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">messages</span><span class="p">[</span><span class="mi">1</span><span class="p">:]):</span>
+        <span class="n">total</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">tk</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">msg</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]))</span>
+        <span class="k">if</span> <span class="n">total</span> <span class="o">&gt;</span> <span class="n">limit</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">new_messages</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">msg</span><span class="p">)</span>
+    <span class="n">new_messages</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">messages</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">new_messages</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">chat</span><span class="p">(</span><span class="n">messages</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">openai</span><span class="o">.</span><span class="n">ChatCompletion</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-3.5-turbo&quot;</span><span class="p">,</span>
+        <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span>
+        <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="n">response</span><span class="p">):</span>
+    <span class="c1"># 使用 Streaming 的方式顯示模型的輸出</span>
+    <span class="n">full_resp</span> <span class="o">=</span> <span class="nb">str</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="s2">&quot;Assistant: &quot;</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">resp</span> <span class="ow">in</span> <span class="n">response</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">token</span> <span class="o">=</span> <span class="n">resp</span><span class="p">[</span><span class="s2">&quot;choices&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;delta&quot;</span><span class="p">][</span><span class="s2">&quot;content&quot;</span><span class="p">]</span>
+            <span class="nb">print</span><span class="p">(</span><span class="n">end</span><span class="o">=</span><span class="n">token</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">full_resp</span> <span class="o">+=</span> <span class="n">token</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="k">pass</span>
+    <span class="nb">print</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">full_resp</span>
+
+
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;你現在是一個使用繁體中文的貓娘。&quot;</span><span class="p">}]</span>
+
+<span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+    <span class="n">prompt</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">&quot;User: &quot;</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">prompt</span><span class="p">})</span>
+
+    <span class="n">messages</span> <span class="o">=</span> <span class="n">truncate</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">chat</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">show</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
+
+    <span class="c1"># 將模型輸出加入歷史訊息</span>
+    <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">response</span><span class="p">})</span>
+</code></pre></div>
+
+<p>使用起來的狀況大致如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">User</span><span class="o">:</span><span class="w"> </span><span class="err">你好啊</span>
+<span class="n">Assistant</span><span class="o">:</span><span class="w"> </span><span class="err">嗨！你好啊！有什麼我可以幫助你的嗎？</span>
+<span class="n">User</span><span class="o">:</span><span class="w"> </span><span class="err">請你簡短的自我介紹一下</span>
+<span class="n">Assistant</span><span class="o">:</span><span class="w"> </span><span class="err">嗨！我是一隻習慣使用繁體中文的貓娘</span><span class="w"> </span><span class="o">...</span>
+<span class="n">User</span><span class="o">:</span><span class="w"> </span><span class="err">請問貓咪如何清潔自己</span>
+<span class="n">Assistant</span><span class="o">:</span><span class="w"> </span><span class="err">貓咪通常會利用自己的舌頭和腳來進行清潔</span><span class="w"> </span><span class="o">...</span>
+</code></pre></div>
+
+<p>透過幾行簡單的程式碼，我們成功打造了一隻可愛貓娘助手 ((誤</p>
+<h2 id="embedding-api">Embedding API</h2>
+<p>Embedding 在 NLP 裡面扮演相當重要的角色，尤其在資訊檢索 (Information Retrieval) 領域裡面相當實用。而 OpenAI 也提供 Embedding API 讓使用者可以將文本轉成 Sentence Embedding 來使用，以下是一個簡單範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">response</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">openai</span>.<span class="nv">Embedding</span>.<span class="nv">create</span><span class="ss">(</span>
+<span class="w">    </span><span class="nv">model</span><span class="o">=</span><span class="s2">&quot;text-embedding-ada-002&quot;</span>,
+<span class="w">    </span><span class="nv">input</span><span class="o">=</span>[<span class="s2">&quot;我喜歡貓咪&quot;</span>,<span class="w"> </span><span class="s2">&quot;來去看電影&quot;</span>],
+<span class="ss">)</span>
+
+<span class="k">for</span><span class="w"> </span><span class="nv">item</span><span class="w"> </span><span class="nv">in</span><span class="w"> </span><span class="nv">response</span>[<span class="s2">&quot;data&quot;</span>]:
+<span class="w">    </span><span class="nv">embeddings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">item</span>[<span class="s2">&quot;embedding&quot;</span>]
+<span class="w">    </span><span class="nv">print</span><span class="ss">(</span><span class="nv">len</span><span class="ss">(</span><span class="nv">embeddings</span><span class="ss">)</span>,<span class="w"> </span><span class="nv">embeddings</span>[:<span class="mi">4</span>]<span class="ss">)</span>
+
+<span class="s2">&quot;&quot;</span><span class="err">&quot;</span>
+<span class="err">輸出結果：</span>
+<span class="err">1536 [-0.01141282077,  0.01442165579, -0.009603629820, -0.03597632423]</span>
+<span class="err">1536 [-0.00960167869, -0.03483279421, -0.015344557352, -0.04107420891]</span>
+<span class="s2">&quot;&quot;</span><span class="err">&quot;</span>
+</code></pre></div>
+
+<p>Ada v2 最大輸入長度可以達到 8192 個 Tokens，每份 Embedding 的維度是 1536 維。Embedding API 可以同時處理很多個句子，減少傳送處理的時間，因此會比你一句一句取 Embedding 快的多。這種 Embedding 最常見的用法就是比對文本之間的相似度，例如透過計算 Embedding 之間的<a href="https://w.wiki/YdM">歐式距離</a> (Euclidean Distance) 來觀察跨語言文本之間的相似度如何：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics.pairwise</span><span class="w"> </span><span class="kn">import</span> <span class="n">euclidean_distances</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key_path</span> <span class="o">=</span> <span class="s2">&quot;API.Key&quot;</span>
+
+<span class="n">value_list</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;我喜歡貓咪&quot;</span><span class="p">,</span> <span class="s2">&quot;來去看電影&quot;</span><span class="p">]</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">Embedding</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="nb">input</span><span class="o">=</span><span class="n">value_list</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">&quot;text-embedding-ada-002&quot;</span><span class="p">)</span>
+
+<span class="n">values</span> <span class="o">=</span> <span class="p">[</span><span class="kp">item</span><span class="p">[</span><span class="s2">&quot;embedding&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="kp">item</span> <span class="ow">in</span> <span class="n">response</span><span class="p">[</span><span class="s2">&quot;data&quot;</span><span class="p">]]</span>
+<span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="kp">array</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+
+<span class="n">query_list</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;i like cats&quot;</span><span class="p">,</span> <span class="s2">&quot;watch a movie&quot;</span><span class="p">,</span> <span class="s2">&quot;猫が好き&quot;</span><span class="p">,</span> <span class="s2">&quot;映画を見に来てください&quot;</span><span class="p">]</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">Embedding</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="nb">input</span><span class="o">=</span><span class="n">query_list</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">&quot;text-embedding-ada-002&quot;</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">value_list</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="kp">item</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">response</span><span class="p">[</span><span class="s2">&quot;data&quot;</span><span class="p">]):</span>
+    <span class="n">embeddings</span> <span class="o">=</span> <span class="kp">item</span><span class="p">[</span><span class="s2">&quot;embedding&quot;</span><span class="p">]</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">euclidean_distances</span><span class="p">([</span><span class="n">embeddings</span><span class="p">],</span> <span class="n">values</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="n">query_list</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">稍微經過人工排版的輸出結果：</span>
+
+<span class="sd">[&quot;我喜歡貓咪&quot;, &quot;來去看電影&quot;]</span>
+<span class="sd">[  0.49925489    0.72721379] i like cats</span>
+<span class="sd">[  0.77279439    0.54520915] watch a movie</span>
+<span class="sd">[  0.50884729    0.68798437] 猫が好き</span>
+<span class="sd">[  0.72506646    0.50975780] 映画を見に来てください</span>
+<span class="sd">&quot;&quot;&quot;</span>
+</code></pre></div>
+
+<p>因為我們是計算歐式距離的關係，所以數字越小代表越相近，也可以換成 <a href="https://w.wiki/neY">Cosine Similarity</a> 之類的評估公式。可以看到 Embedding 不僅能用來比較文本之間的相似度，也具有跨語言的能力，在未來提到 Retrieval-Based 應用時會相當重要。</p>
+<p>另外 Embedding API 的 Ada v2 只要 $0.0001/1K Tokens 超便宜！</p>
+<h2 id="rate-limits">Rate Limits</h2>
+<p>在使用 Open API 時，其用量除了受限於開發者的荷包以外，官方也有限制 API 的存取速率。詳細資訊請參考<a href="https://platform.openai.com/docs/guides/rate-limits/overview">官方網站</a>，在文字與 Embedding 部分，常用的單位為 Requests Per Minute (RPM) 與 Tokens Per Minute (TPM) 兩種。RPM 是指每分鐘可以存取 API 的次數上限，而 TPM 則是代表每分鐘可以要求 API 處理的 Token 數量上限。</p>
+<p>例如使用 ChatGPT API 時，如果發送大量短訊息，那就有可能先踩到 RPM 的上限。而在使用 Embedding API 時，如果每次 Request 都發送很大量的文本，那就有可能先踩到 TPM 的上限。</p>
+<p>根據我的理解，使用量達到任何一個限制都會先被擋下來，但是在合理的使用下，官方並不會把你封鎖起來，而是回傳一個達到速率上限的錯誤訊息。</p>
+<p>這種情況在做實驗時很容易遇到，因為 ChatGPT 一筆一筆生答案其實是挺慢的，因此有些實驗可能會透過 Multi-Threading 的方式發送 Requests，記得在裡面捕捉超速錯誤並延遲一段時間再送一次。</p>
+<p>為了展示這個速率限制，筆者自掏腰包，以 0.0004 鎂（約新台幣 0.012 塊錢）的代價，以 Embedding API 的 3500 RPM 為例，測試了一分鐘內發四千個 Embedding API 的 Requests 給大家看：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">threading</span><span class="w"> </span><span class="kn">import</span> <span class="n">Lock</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">openai.error</span><span class="w"> </span><span class="kn">import</span> <span class="n">RateLimitError</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key_path</span> <span class="o">=</span> <span class="s2">&quot;API.Key&quot;</span>
+
+<span class="n">results</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">()</span>
+<span class="n">lock</span> <span class="o">=</span> <span class="n">Lock</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">create_request</span><span class="p">(</span><span class="n">thread_id</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Thread </span><span class="si">{</span><span class="n">thread_id</span><span class="si">}</span><span class="s2"> Begin&quot;</span><span class="p">)</span>
+    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">Embedding</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+                <span class="n">model</span><span class="o">=</span><span class="s2">&quot;text-embedding-ada-002&quot;</span><span class="p">,</span>
+                <span class="nb">input</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;0&quot;</span><span class="p">],</span>
+            <span class="p">)</span>
+            <span class="k">break</span>
+        <span class="k">except</span> <span class="n">RateLimitError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Rate Limit Error! Wait For 5 Seconds ...&quot;</span><span class="p">)</span>
+            <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+
+    <span class="k">with</span> <span class="n">lock</span><span class="p">:</span>
+        <span class="n">results</span><span class="p">[</span><span class="n">thread_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">response</span>
+        <span class="n">current_length</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">results</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Thread </span><span class="si">{</span><span class="n">thread_id</span><span class="si">}</span><span class="s2"> Done </span><span class="si">{</span><span class="n">current_length</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="n">thread_ids</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># 為了避免有人直接拿來跑，請自行將數字改成 4000 做測試</span>
+
+<span class="k">with</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span> <span class="k">as</span> <span class="n">executor</span><span class="p">:</span>
+    <span class="n">executor</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">create_request</span><span class="p">,</span> <span class="n">thread_ids</span><span class="p">)</span>
+</code></pre></div>
+
+<p>!! 注意 !! 請不要輕易嘗試以上程式碼，可能會造成不可預期的開銷。</p>
+<p><img alt="Billing" src="../images/day04_img02.png" /></p>
+<p>這個程式在運作的過程中，會不斷拋出 <code>Error: Rate limit reached for ...</code> 的錯誤訊息，此 Exception 類別為 <code>openai.error.RateLimitError</code>。以上作法僅供參考，也可以使用其他有 retry 功能的套件來處理，這部份可以參考<a href="https://platform.openai.com/docs/guides/rate-limits/error-mitigation">官方文件</a>的推薦。</p>
+<h2 id="api-usage">API Usage</h2>
+<p>開發者可以到 OpenAI 的 <a href="https://platform.openai.com/account/usage">Usage</a> 頁面查看 API 的使用量與目前累積的花費。下方的 <code>Daily usage breakdown (UTC)</code> 可以查詢詳細的 Request 資訊，包含各時間區段的 Request 次數與 Token 用量，以及使用了哪個模型之類的。這個用量的更新約略會延遲個五分鐘左右，大標寫的時間基本上是 UTC+0 的時間，但是點開詳細資訊可以看到 Local Time 本地時間。</p>
+<p><img alt="Detailed Request" src="../images/day04_img03.png" /></p>
+<p>如果整合好 API 的應用正式上線後，可以透過此頁面監控使用量與計費，並分析應用的成本。</p>
+<h2 id="bonus">Bonus</h2>
+<p>OpenAI 其實不只有提供語言模型的服務，還有 Whisper 語音辨識以及 DALL-E 圖像生成等功能。這兩個功能也是相當實用，所以筆者也順便介紹一下這些 API 的用法。</p>
+<h3 id="whisper">Whisper</h3>
+<p><a href="https://openai.com/research/whisper">Whisper</a> 是 OpenAI 訓練的一個語音轉文字 (Speech To Text, STT) 模型，採用 Encoder-Decoder 的 Transformer 架構。具有跨語言辨識的能力，同樣是 OpenAI API 的其中一項服務，其使用方式為上傳音檔。</p>
+<p><a href="https://platform.openai.com/docs/guides/speech-to-text/introduction">音檔格式的支援</a>滿廣泛的，最高上傳 25 MB 大小的音檔。筆者建議轉成 Mp3 格式，比較節省流量也能減少網路傳輸時間。可以透過 FFmpeg 轉換格式，例如：</p>
+<div class="codehilite"><pre><span></span><code>ffmpeg -i audio.wav audio.mp3
+</code></pre></div>
+
+<p>以下是一個簡單的使用範例：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key_path</span> <span class="o">=</span> <span class="s2">&quot;API.Key&quot;</span>
+
+<span class="n">audio</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;audio.mp3&quot;</span><span class="p">,</span> <span class="s2">&quot;rb&quot;</span><span class="p">)</span>
+<span class="n">transcript</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">Audio</span><span class="o">.</span><span class="n">transcribe</span><span class="p">(</span><span class="s2">&quot;whisper-1&quot;</span><span class="p">,</span> <span class="n">audio</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">transcript</span><span class="p">[</span><span class="s2">&quot;text&quot;</span><span class="p">])</span>
+</code></pre></div>
+
+<p>Whisper API 的辨識速度相當的快，600 秒的音檔只要 30 秒就能完成辨識，是 Real-Time 的 20 倍快，速度相當驚人。筆者實際使用 RTX 3090 做辨識，約莫也是 8 ~ 10 倍快而已。</p>
+<p>Whisper 除了能做傳統的語音辨識以外，還能直接將語音翻譯成其他語言。但目前官方的 API 只支援翻譯成英文，這裡就不特別做介紹了。</p>
+<p>Whisper API 的計價方式是每辨識一分鐘的音檔便收取 $0.006 鎂的費用，辨識十分鐘的音檔約莫就是新台幣 1 ~ 2 塊錢而已，~~拿來幫喜歡的 VTuber 製作影片逐字稿蠻方便的~~ 。</p>
+<p>但如果你真的想客家一點，其實 Whisper 的模型權重是有開源的！相比於 ChatGPT 這種語言模型而言，語音辨識的權重要來的小很多。需要佔用的 GPU Memory 約 6 GB 左右，若擁有不錯的 GPU 可以嘗試自己運行 Whisper 模型，在需求量不大的情況下會相對經濟一點，以下是一些可以參考的資源：</p>
+<ul>
+<li><a href="https://huggingface.co/openai/whisper-large-v2">HuggingFace</a><ul>
+<li>OpenAI 官方公佈的模型權重。</li>
+</ul>
+</li>
+<li><a href="https://github.com/ggerganov/whisper.cpp">whisper.cpp</a><ul>
+<li>使用 GGML 框架的 Whisper 實做，主要使用 C++ 串接。</li>
+</ul>
+</li>
+<li><a href="https://github.com/Const-me/Whisper">Whisper Desktop</a><ul>
+<li>基於 whisper.cpp 製作的程式，推薦給 Windows 使用者。</li>
+</ul>
+</li>
+<li><a href="https://github.com/guillaumekln/faster-whisper">Faster Whisper</a><ul>
+<li>基於 CTranslate2 的 Whisper 實做，可以用 Python 串接。</li>
+</ul>
+</li>
+</ul>
+<h3 id="dall-e">DALL-E</h3>
+<p><a href="https://openai.com/research/dall-e">DALL-E</a> 是 OpenAI 的圖像生成模型，雖然知名度可能不如 Stable Diffusion 之類的，但也是個可供參考的服務。以下是個簡單的範例程式：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">openai</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">api_key_path</span> <span class="o">=</span> <span class="s2">&quot;API.Key&quot;</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">Image</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">prompt</span><span class="o">=</span><span class="s2">&quot;a cool cat drinking coffee&quot;</span><span class="p">,</span>
+    <span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">size</span><span class="o">=</span><span class="s2">&quot;256x256&quot;</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">image_url</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="s2">&quot;data&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;url&quot;</span><span class="p">]</span>
+
+<span class="n">resp</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">image_url</span><span class="p">)</span>
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;image.png&quot;</span><span class="p">,</span> <span class="s2">&quot;wb&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fp</span><span class="p">:</span>
+    <span class="n">fp</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">resp</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+</code></pre></div>
+
+<p>筆者測試生成一張 256 x 256 大小的圖片，大約需要 5 ~ 8 秒左右，速度還算蠻理想的。除了一般的圖像生成以外，還有圖片編輯 (Edits) 與變體 (Variations) 等功能，詳細用法請參考<a href="https://platform.openai.com/docs/guides/images">官方文件</a>。這個 API 的計價方式是按圖收費，每張 256x 大小的圖片收取 0.016 鎂，而最大的 1024x 每張圖片則收取 0.02 鎂。</p>
+<p><img alt="a cool cat drinking coffee" src="../images/day04_img04.png" /></p>
+<p>(Powered By OpenAI DALL-E)</p>
+<h2 id="_3">結論</h2>
+<p>「如果將如此龐大的語言模型直接開源，將會很難限制使用者的不當用途。但如果語言模型的存取限制太高，這樣一來，普羅大眾將很難受益於這項先進科技。因此其中一個可行的方法是透過 API 的形式提供服務，由 API Provider 來負責監控不當使用的情況。」以上描述來自 <a href="https://arxiv.org/abs/2203.02155">InstructGPT</a> 的論文。筆者在很大程度上認同這個觀點，尤其是這篇論文發表的時間是 2022 年 3 月，當時 ChatGPT 甚至都還沒發表。</p>
+<p>直到今年 2023 年 3 月初，ChatGPT API 才正式上線。雖然 API 的形式依然留有許多問題，例如無法連網的裝置、使用者的隱私問題等等。但是其低廉的價格與存取的便利性，確實讓我們這些小型開發者大大受益。讓我們可以專注在上層的應用開發，而不需要煩惱硬體設備不足的問題，只要保持網路暢通即可！</p>
+<p>以下是引自 InstructGPT 論文的原文：</p>
+<blockquote>
+<p>If these models are open-sourced, it becomes challenging to limit harmful applications in these and other domains without proper regulation. On the other hand, if large language model access is restricted to a few organizations with the resources required to train them, this excludes most people from access to cutting-edge ML technology. Another option is for an organization to own the end-to-end infrastructure of model deployment, and make it accessible via an API. This allows for the implementation of safety protocols like use case restriction (only allowing the model to be used for certain applications), monitoring for misuse and revoking access to those who misuse the system, and rate limiting to prevent the generation of large-scale misinformation.</p>
+</blockquote>
+<h2 id="_4">參考</h2>
+<ul>
+<li><a href="https://platform.openai.com/docs/api-reference">OpenAI Docs: API Reference</a></li>
+<li><a href="https://platform.openai.com/docs/guides/rate-limits">OpenAI Docs: Rate Limits</a></li>
+</ul>
+<blockquote>
+<p>本文所提及的價格皆為撰稿當下的資訊，收費標準時常變動，請以<a href="https://openai.com/pricing">官方網站</a>公佈的價目為主。</p>
+</blockquote>
+    </article>
+</body>
+</html>

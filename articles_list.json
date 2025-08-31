@@ -1,0 +1,167 @@
+[
+  {
+    "day": 1,
+    "title": "LLM Note Day 1 - 語言模型簡介",
+    "url": "https://ithelp.ithome.com.tw/articles/10314197                                                        "
+  },
+  {
+    "day": 2,
+    "title": "LLM Note Day 2 - 神經網路語言模型",
+    "url": "https://ithelp.ithome.com.tw/articles/10319155                                                        "
+  },
+  {
+    "day": 3,
+    "title": "LLM Note Day 3 - ChatGPT",
+    "url": "https://ithelp.ithome.com.tw/articles/10321749                                                        "
+  },
+  {
+    "day": 4,
+    "title": "LLM Note Day 4 - OpenAI API",
+    "url": "https://ithelp.ithome.com.tw/articles/10322712                                                        "
+  },
+  {
+    "day": 5,
+    "title": "LLM Note Day 5 - 貓貓塔羅",
+    "url": "https://ithelp.ithome.com.tw/articles/10323720                                                        "
+  },
+  {
+    "day": 6,
+    "title": "LLM Note Day 6 - ChatGPT 的挑戰者們",
+    "url": "https://ithelp.ithome.com.tw/articles/10324343                                                        "
+  },
+  {
+    "day": 7,
+    "title": "LLM Note Day 7 - ChatGPT 的相關應用",
+    "url": "https://ithelp.ithome.com.tw/articles/10325383                                                        "
+  },
+  {
+    "day": 8,
+    "title": "LLM Note Day 8 - Retrieval & Generation",
+    "url": "https://ithelp.ithome.com.tw/articles/10325984                                                        "
+  },
+  {
+    "day": 9,
+    "title": "LLM Note Day 9 - LLM 訓練流程",
+    "url": "https://ithelp.ithome.com.tw/articles/10326595                                                        "
+  },
+  {
+    "day": 10,
+    "title": "LLM Note Day 10 - 建立開發環境",
+    "url": "https://ithelp.ithome.com.tw/articles/10326872                                                        "
+  },
+  {
+    "day": 11,
+    "title": "LLM Note Day 11 - 擁抱開源的微笑 Hugging Face Transformers",
+    "url": "https://ithelp.ithome.com.tw/articles/10328377                                                        "
+  },
+  {
+    "day": 12,
+    "title": "LLM Note Day 12 - So Many LLMs 如繁星般的語言模型們",
+    "url": "https://ithelp.ithome.com.tw/articles/10329007                                                        "
+  },
+  {
+    "day": 13,
+    "title": "LLM Note Day 13 - Code LLMs 專門寫程式的語言模型",
+    "url": "https://ithelp.ithome.com.tw/articles/10329611                                                        "
+  },
+  {
+    "day": 14,
+    "title": "LLM Note Day 14 - 量化 Quantization",
+    "url": "https://ithelp.ithome.com.tw/articles/10330372                                                        "
+  },
+  {
+    "day": 15,
+    "title": "LLM Note Day 15 - ONNX & ONNX Runtime",
+    "url": "https://ithelp.ithome.com.tw/articles/10330780                                                        "
+  },
+  {
+    "day": 16,
+    "title": "LLM Note Day 16 - ggml & llama.cpp",
+    "url": "https://ithelp.ithome.com.tw/articles/10331129                                                        "
+  },
+  {
+    "day": 17,
+    "title": "LLM Note Day 17 - vLLM & Paged Attention",
+    "url": "https://ithelp.ithome.com.tw/articles/10331673                                                        "
+  },
+  {
+    "day": 18,
+    "title": "LLM Note Day 18 - Hugging Face Text Generation Inference",
+    "url": "https://ithelp.ithome.com.tw/articles/10332065                                                        "
+  },
+  {
+    "day": 19,
+    "title": "LLM Note Day 19 - Offloading Inference",
+    "url": "https://ithelp.ithome.com.tw/articles/10332336                                                        "
+  },
+  {
+    "day": 20,
+    "title": "LLM Note Day 20 - 上下文學習 In-Context Learning",
+    "url": "https://ithelp.ithome.com.tw/articles/10333095                                                        "
+  },
+  {
+    "day": 21,
+    "title": "LLM Note Day 21 - 資訊檢索小知識 IR Tips",
+    "url": "https://ithelp.ithome.com.tw/articles/10333826                                                        "
+  },
+  {
+    "day": 22,
+    "title": "LLM Note Day 22 - 任務導向聊天機器人 TOD Chatbot",
+    "url": "https://ithelp.ithome.com.tw/articles/10334859                                                        "
+  },
+  {
+    "day": 23,
+    "title": "LLM Note Day 23 - LangChain 中二技能翻譯",
+    "url": "https://ithelp.ithome.com.tw/articles/10335721                                                        "
+  },
+  {
+    "day": 24,
+    "title": "LLM Note Day 24 - 語言模型微調 LLM Finetuning",
+    "url": "https://ithelp.ithome.com.tw/articles/10336323                                                        "
+  },
+  {
+    "day": 25,
+    "title": "LLM Note Day 25 - PEFT & LoRA 訓練框架",
+    "url": "https://ithelp.ithome.com.tw/articles/10336491                                                        "
+  },
+  {
+    "day": 26,
+    "title": "LLM Note Day 26 - Gradient Checkpointing",
+    "url": "https://ithelp.ithome.com.tw/articles/10336608                                                        "
+  },
+  {
+    "day": 27,
+    "title": "LLM Note Day 27 - Long Context LLM",
+    "url": "https://ithelp.ithome.com.tw/articles/10336878                                                        "
+  },
+  {
+    "day": 28,
+    "title": "LLM Note Day 28 - 資料集 Datasets",
+    "url": "https://ithelp.ithome.com.tw/articles/10337024                                                        "
+  },
+  {
+    "day": 29,
+    "title": "LLM Note Day 29 - 授權條款 License",
+    "url": "https://ithelp.ithome.com.tw/articles/10337399                                                        "
+  },
+  {
+    "day": 30,
+    "title": "LLM Note Day 30 - 學海無涯，學無止境",
+    "url": "https://ithelp.ithome.com.tw/articles/10337430                                                        "
+  },
+  {
+    "day": 31,
+    "title": "LLM Note Day 31 - Flash Attention",
+    "url": "https://ithelp.ithome.com.tw/articles/10340283                                                        "
+  },
+  {
+    "day": 32,
+    "title": "LLM Note Day 32 - AutoGPTQ",
+    "url": "https://ithelp.ithome.com.tw/articles/10340284                                                        "
+  },
+  {
+    "day": 33,
+    "title": "LLM Note Day 33 - AutoAWQ",
+    "url": "https://ithelp.ithome.com.tw/articles/10340849                                                        "
+  }
+]

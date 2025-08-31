@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鐵人賽文章索引 - LLM Note</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 40px;
+            font-size: 1.2em;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 40px;
+            flex-wrap: wrap;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            flex: 1;
+            margin: 10px;
+            min-width: 150px;
+        }
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+        }
+        .stat-label {
+            margin-top: 5px;
+            opacity: 0.9;
+        }
+        .articles-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+        .article-card {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        .article-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            border-color: #667eea;
+        }
+        .day-number {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .article-title {
+            font-size: 1.1em;
+            margin-bottom: 15px;
+            color: #2c3e50;
+        }
+        .article-links {
+            display: flex;
+            gap: 10px;
+        }
+        .article-links a {
+            flex: 1;
+            text-align: center;
+            padding: 8px;
+            border-radius: 5px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+        }
+        .md-link {
+            background: #28a745;
+            color: white;
+        }
+        .md-link:hover {
+            background: #218838;
+        }
+        .html-link {
+            background: #007bff;
+            color: white;
+        }
+        .html-link:hover {
+            background: #0056b3;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #e1e4e8;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 鐵人賽文章索引</h1>
+        <div class="subtitle">LLM Note - 大型語言模型學習筆記</div>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-number">33</div>
+                <div class="stat-label">篇文章</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">127</div>
+                <div class="stat-label">張圖片</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">100%</div>
+                <div class="stat-label">轉換完成</div>
+            </div>
+        </div>
+        
+        <div class="articles-grid">
+
+            <div class="article-card">
+                <span class="day-number">Day 1</span>
+                <div class="article-title">LLM Note Day 1 - 語言模型簡介</div>
+                <div class="article-links">
+                    <a href="markdown/day01.md" class="md-link">Markdown</a>
+                    <a href="html/day01.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 2</span>
+                <div class="article-title">LLM Note Day 2 - 神經網路語言模型</div>
+                <div class="article-links">
+                    <a href="markdown/day02.md" class="md-link">Markdown</a>
+                    <a href="html/day02.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 3</span>
+                <div class="article-title">LLM Note Day 3 - ChatGPT</div>
+                <div class="article-links">
+                    <a href="markdown/day03.md" class="md-link">Markdown</a>
+                    <a href="html/day03.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 4</span>
+                <div class="article-title">LLM Note Day 4 - OpenAI API</div>
+                <div class="article-links">
+                    <a href="markdown/day04.md" class="md-link">Markdown</a>
+                    <a href="html/day04.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 5</span>
+                <div class="article-title">LLM Note Day 5 - 貓貓塔羅</div>
+                <div class="article-links">
+                    <a href="markdown/day05.md" class="md-link">Markdown</a>
+                    <a href="html/day05.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 6</span>
+                <div class="article-title">LLM Note Day 6 - ChatGPT 的挑戰者們</div>
+                <div class="article-links">
+                    <a href="markdown/day06.md" class="md-link">Markdown</a>
+                    <a href="html/day06.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 7</span>
+                <div class="article-title">LLM Note Day 7 - ChatGPT 的相關應用</div>
+                <div class="article-links">
+                    <a href="markdown/day07.md" class="md-link">Markdown</a>
+                    <a href="html/day07.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 8</span>
+                <div class="article-title">LLM Note Day 8 - Retrieval & Generation</div>
+                <div class="article-links">
+                    <a href="markdown/day08.md" class="md-link">Markdown</a>
+                    <a href="html/day08.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 9</span>
+                <div class="article-title">LLM Note Day 9 - LLM 訓練流程</div>
+                <div class="article-links">
+                    <a href="markdown/day09.md" class="md-link">Markdown</a>
+                    <a href="html/day09.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 10</span>
+                <div class="article-title">LLM Note Day 10 - 建立開發環境</div>
+                <div class="article-links">
+                    <a href="markdown/day10.md" class="md-link">Markdown</a>
+                    <a href="html/day10.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 11</span>
+                <div class="article-title">LLM Note Day 11 - 擁抱開源的微笑 Hugging Face Transformers</div>
+                <div class="article-links">
+                    <a href="markdown/day11.md" class="md-link">Markdown</a>
+                    <a href="html/day11.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 12</span>
+                <div class="article-title">LLM Note Day 12 - So Many LLMs 如繁星般的語言模型們</div>
+                <div class="article-links">
+                    <a href="markdown/day12.md" class="md-link">Markdown</a>
+                    <a href="html/day12.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 13</span>
+                <div class="article-title">LLM Note Day 13 - Code LLMs 專門寫程式的語言模型</div>
+                <div class="article-links">
+                    <a href="markdown/day13.md" class="md-link">Markdown</a>
+                    <a href="html/day13.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 14</span>
+                <div class="article-title">LLM Note Day 14 - 量化 Quantization</div>
+                <div class="article-links">
+                    <a href="markdown/day14.md" class="md-link">Markdown</a>
+                    <a href="html/day14.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 15</span>
+                <div class="article-title">LLM Note Day 15 - ONNX & ONNX Runtime</div>
+                <div class="article-links">
+                    <a href="markdown/day15.md" class="md-link">Markdown</a>
+                    <a href="html/day15.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 16</span>
+                <div class="article-title">LLM Note Day 16 - ggml & llama.cpp</div>
+                <div class="article-links">
+                    <a href="markdown/day16.md" class="md-link">Markdown</a>
+                    <a href="html/day16.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 17</span>
+                <div class="article-title">LLM Note Day 17 - vLLM & Paged Attention</div>
+                <div class="article-links">
+                    <a href="markdown/day17.md" class="md-link">Markdown</a>
+                    <a href="html/day17.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 18</span>
+                <div class="article-title">LLM Note Day 18 - Hugging Face Text Generation Inference</div>
+                <div class="article-links">
+                    <a href="markdown/day18.md" class="md-link">Markdown</a>
+                    <a href="html/day18.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 19</span>
+                <div class="article-title">LLM Note Day 19 - Offloading Inference</div>
+                <div class="article-links">
+                    <a href="markdown/day19.md" class="md-link">Markdown</a>
+                    <a href="html/day19.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 20</span>
+                <div class="article-title">LLM Note Day 20 - 上下文學習 In-Context Learning</div>
+                <div class="article-links">
+                    <a href="markdown/day20.md" class="md-link">Markdown</a>
+                    <a href="html/day20.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 21</span>
+                <div class="article-title">LLM Note Day 21 - 資訊檢索小知識 IR Tips</div>
+                <div class="article-links">
+                    <a href="markdown/day21.md" class="md-link">Markdown</a>
+                    <a href="html/day21.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 22</span>
+                <div class="article-title">LLM Note Day 22 - 任務導向聊天機器人 TOD Chatbot</div>
+                <div class="article-links">
+                    <a href="markdown/day22.md" class="md-link">Markdown</a>
+                    <a href="html/day22.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 23</span>
+                <div class="article-title">LLM Note Day 23 - LangChain 中二技能翻譯</div>
+                <div class="article-links">
+                    <a href="markdown/day23.md" class="md-link">Markdown</a>
+                    <a href="html/day23.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 24</span>
+                <div class="article-title">LLM Note Day 24 - 語言模型微調 LLM Finetuning</div>
+                <div class="article-links">
+                    <a href="markdown/day24.md" class="md-link">Markdown</a>
+                    <a href="html/day24.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 25</span>
+                <div class="article-title">LLM Note Day 25 - PEFT & LoRA 訓練框架</div>
+                <div class="article-links">
+                    <a href="markdown/day25.md" class="md-link">Markdown</a>
+                    <a href="html/day25.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 26</span>
+                <div class="article-title">LLM Note Day 26 - Gradient Checkpointing</div>
+                <div class="article-links">
+                    <a href="markdown/day26.md" class="md-link">Markdown</a>
+                    <a href="html/day26.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 27</span>
+                <div class="article-title">LLM Note Day 27 - Long Context LLM</div>
+                <div class="article-links">
+                    <a href="markdown/day27.md" class="md-link">Markdown</a>
+                    <a href="html/day27.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 28</span>
+                <div class="article-title">LLM Note Day 28 - 資料集 Datasets</div>
+                <div class="article-links">
+                    <a href="markdown/day28.md" class="md-link">Markdown</a>
+                    <a href="html/day28.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 29</span>
+                <div class="article-title">LLM Note Day 29 - 授權條款 License</div>
+                <div class="article-links">
+                    <a href="markdown/day29.md" class="md-link">Markdown</a>
+                    <a href="html/day29.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 30</span>
+                <div class="article-title">LLM Note Day 30 - 學海無涯，學無止境</div>
+                <div class="article-links">
+                    <a href="markdown/day30.md" class="md-link">Markdown</a>
+                    <a href="html/day30.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 31</span>
+                <div class="article-title">LLM Note Day 31 - Flash Attention</div>
+                <div class="article-links">
+                    <a href="markdown/day31.md" class="md-link">Markdown</a>
+                    <a href="html/day31.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 32</span>
+                <div class="article-title">LLM Note Day 32 - AutoGPTQ</div>
+                <div class="article-links">
+                    <a href="markdown/day32.md" class="md-link">Markdown</a>
+                    <a href="html/day32.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+            <div class="article-card">
+                <span class="day-number">Day 33</span>
+                <div class="article-title">LLM Note Day 33 - AutoAWQ</div>
+                <div class="article-links">
+                    <a href="markdown/day33.md" class="md-link">Markdown</a>
+                    <a href="html/day33.html" class="html-link">HTML</a>
+                </div>
+            </div>
+
+        </div>
+        
+        <div class="footer">
+            <p>🎯 2023 iThome 鐵人賽 - AI & Data 組</p>
+            <p>轉換完成於 2025 年</p>
+        </div>
+    </div>
+</body>
+</html>
